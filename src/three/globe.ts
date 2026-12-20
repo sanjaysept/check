@@ -67,7 +67,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, opts: { reducedMotion: boo
   scene.add(new LineSegments(ringGeo, ringMat));
 
   const nodeGeo = new BufferGeometry();
-  const nodeMat = new PointsMaterial({ size: 5, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.95 });
+  const nodeMat = new PointsMaterial({ size: 3.5 * Math.min(2, window.devicePixelRatio || 1), sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.8 });
   const nodes = new Points(nodeGeo, nodeMat);
   globe.add(nodes);
 

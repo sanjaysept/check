@@ -10,7 +10,7 @@ export function relayServiceWorker(): Plugin {
     apply: 'build',
     generateBundle(_opts, bundle) {
       const files = Object.keys(bundle).filter((f) => !f.endsWith('.map') && f !== 'sw.js');
-      const shell = ['/', '/index.html', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png', ...files.map((f) => `/${f}`)];
+      const shell = ['/', '/manifest.webmanifest', '/icons/icon.svg', '/icons/icon-192.png', '/icons/apple-touch-icon.png', ...files.map((f) => `/${f}`)];
       const version = createHash('sha256').update(files.sort().join('|')).digest('hex').slice(0, 12);
       const template = readFileSync(fileURLToPath(new URL('../src/sw-template.js', import.meta.url)), 'utf8');
       this.emitFile({

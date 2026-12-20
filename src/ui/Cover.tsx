@@ -3,12 +3,12 @@ import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import type { Item } from '../../shared/schema.ts';
 import { SOURCES } from '../../shared/sources.ts';
-import { latest, loadError, previousVisit, reducedMotion, suggested } from '../app/store.ts';
+import { latest, loadError, previousVisit, reducedMotion, suggested, unreadInbox } from '../app/store.ts';
 import { fmtDay, fmtTime, host, issueLabel, relTime, shortUrl } from '../app/format.ts';
 import * as api from '../app/api.ts';
 import { ArticleRows, StatusTags } from './Article.tsx';
 import { Globe, Terrain } from './Visuals.tsx';
-import { IconArrow, IconCorner } from './icons.tsx';
+import { IconArrow, IconBell, IconCorner, IconSearch, IconSettings } from './icons.tsx';
 import { SourceExplorer } from './Sources.tsx';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -100,17 +100,23 @@ export function Cover() {
     <article class="cover" aria-labelledby="masthead-word">
       <header class="masthead grain">
         <IconCorner class="corner tl" /><IconCorner class="corner tr" /><IconCorner class="corner bl" /><IconCorner class="corner br" />
-        <div class="masthead-meta micro" style={{ padding: '0 22px' }}>
+        <div class="masthead-meta micro">
           <span>{ed ? issueLabel(ed.issue) : 'No issue yet'}</span>
-          <span>Private technology briefing</span>
-          <span>{ed?.date ?? ''}</span>
+          <span class="masthead-kicker">Private technology briefing</span>
+          <nav class="masthead-tools" aria-label="Tools">
+            <a class="icon-btn" href="#/search" aria-label="Search"><IconSearch /></a>
+            <a class="icon-btn" href="#/inbox" aria-label={`Notifications${unreadInbox.value ? `, ${unreadInbox.value} unread` : ''}`} style={{ position: 'relative' }}>
+              <IconBell />{unreadInbox.value > 0 && <span class="badge" aria-hidden="true">{unreadInbox.value}</span>}
+            </a>
+            <a class="icon-btn" href="#/settings" aria-label="Settings"><IconSettings /></a>
+          </nav>
         </div>
         <h1 class="masthead-word" id="masthead-word" ref={wordRef} aria-label="RELAY">
           {'RELAY'.split('').map((c) => <span aria-hidden="true">{c}</span>)}
         </h1>
-        <div class="masthead-tag micro" style={{ padding: '0 22px' }}>
+        <div class="masthead-tag micro">
           <p>Fourteen volumes on 3D, game engines, models, agents and the open web. Every claim links to its original source.</p>
-          <span>{ed ? `${ed.scans.filter((s) => s.state === 'updates' || s.state === 'quiet' || s.state === 'partial').length} of 14 volumes reached` : ''}</span>
+          <span>{ed ? `${ed.scans.filter((s) => s.state === 'updates' || s.state === 'quiet' || s.state === 'partial').length} of 14 reached` : ''}</span>
         </div>
       </header>
 
@@ -146,7 +152,7 @@ export function Cover() {
         </div>
       </div>
 
-      <Terrain seed={ed?.date ?? 'relay'} caption={ed ? `Landscape for ${issueLabel(ed.issue)}, generated from the issue date` : 'Landscape'} />
+      <Terrain seed={ed?.date ?? 'relay'} caption={ed ? `${issueLabel(ed.issue)} landscape, drawn from the issue date` : 'Landscape'} />
 
       {lead ? (
         <section class="lead" aria-labelledby="lead-title">

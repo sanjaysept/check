@@ -44,7 +44,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (req.mode === 'navigate') {
-    event.respondWith(fetch(req).catch(async () => (await caches.match('/index.html')) || Response.error()));
+    // '/' not '/index.html': the asset server redirects /index.html, and a redirected response cannot answer a navigation.
+    event.respondWith(fetch(req).catch(async () => (await caches.match('/')) || Response.error()));
     return;
   }
   event.respondWith((async () => (await caches.match(req)) || fetch(req).then(async (res) => {

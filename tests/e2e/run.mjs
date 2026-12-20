@@ -1,0 +1,267 @@
+// RELAY end-to-end checks in headless Chromium against a running Worker with the seed edition.
+//   npm run dev:worker & node scripts/seed.mjs; node tests/e2e/run.mjs [--base http://127.0.0.1:8787]
+// Headless Chromium only: this is not Safari or a physical iPad.
+import { readFileSync, existsSync, mkdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import assert from 'node:assert/strict';
+const require = createRequire(import.meta.url);
+const { chromium, devices } = require('playwright');
+const args = process.argv.slice(2);
+const base = args.includes('--base') ? args[args.indexOf('--base') + 1] : 'http://127.0.0.1:8787';
+const out = 'tests/e2e/artifacts';
+mkdirSync(out, { recursive: true });
+
+const browser = await chromium.launch();
+const STATE = `${out}/.session.json`;
+async function session() {
+  let ctx = existsSync(STATE) ? await browser.newContext({ storageState: STATE }) : await browser.newContext();
+  if (!(await (await ctx.request.get(`${base}/api/auth/me`)).json()).owner) {
+    await ctx.close(); ctx = await browser.newContext();
+    const pass = readFileSync('.wrangler-dev-passphrase', 'utf8').trim();
+    const r = await ctx.request.post(`${base}/api/auth/login`, { data: { passphrase: pass }, headers: { 'x-relay': '1', origin: base } });
+    if (!r.ok()) throw new Error(`login ${r.status()}`);
+    await ctx.storageState({ path: STATE });
+  }
+  const s = await ctx.storageState(); await ctx.close(); return s;
+}
+const storageState = await session();
+const results = [];
+async function t(name, fn) {
+  try { await fn(); results.push([name, 'pass']); console.log(`ok   ${name}`); }
+  catch (e) { results.push([name, 'FAIL']); console.log(`FAIL ${name}\n     ${e.message.split('\n').slice(0, 4).join('\n     ')}`); }
+}
+const open = async (w, h, opts = {}) => {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, storageState, ...opts });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  return { ctx, page, errors };
+};
+const ready = async (page) => { await page.waitForSelector('.cover .lead-title', { timeout: 15000 }); await page.waitForTimeout(300); };
+
+await t('Today opens on the issue with date, last research time, count, lead and status (iPad landscape)', async () => {
+  const { ctx, page, errors } = await open(1180, 820);
+  await page.goto(`${base}/#/today`); await ready(page);
+  const text = await page.locator('.cover').innerText();
+  assert.match(text, /No\. 001/); assert.match(text, /Last successful research/); assert.match(text, /Research status/);
+  assert.match(await page.locator('.count-btn .sr-only').innerText(), /^5 new discoveries/);
+  assert.match(await page.locator('.lead-title').innerText(), /Model Hardware Standard/);
+  assert.ok(await page.locator('.index').isVisible(), 'narrow index visible in landscape');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await t('tapping the number reveals the new discoveries', async () => {
+  const { ctx, page } = await open(820, 1180);
+  await page.goto(`${base}/#/today`); await ready(page);
+  const btn = page.locator('.count-btn');
+  assert.equal(await btn.getAttribute('aria-expanded'), 'false');
+  await btn.tap();
+  assert.equal(await btn.getAttribute('aria-expanded'), 'true');
+  await page.waitForTimeout(450);
+  assert.ok(await page.locator('#new-discoveries .row').first().isVisible());
+  assert.equal(await page.locator('#new-discoveries .row').count(), 5);
+  await ctx.close();
+});
+
+await t('tapping the globe opens the source explorer; it closes again', async () => {
+  const { ctx, page } = await open(820, 1180);
+  await page.goto(`${base}/#/today`); await ready(page);
+  await page.locator('.globe-wrap').tap();
+  await page.waitForSelector('dialog.sheet[open]');
+  assert.ok(await page.locator('dialog.sheet .source-list li').count() > 40);
+  await page.locator('dialog.sheet .icon-btn').tap();
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('dialog.sheet[open]').count(), 0);
+  await ctx.close();
+});
+
+await t('articles expand in place and open as a page with every field', async () => {
+  const { ctx, page } = await open(820, 1180);
+  await page.goto(`${base}/#/today`); await ready(page);
+  const row = page.locator('section .rows .row-btn').first();
+  await row.scrollIntoViewIfNeeded(); await row.tap();
+  await page.waitForTimeout(450);
+  const body = page.locator('section .rows .row').first().locator('.article');
+  assert.match(await body.innerText(), /What changed/);
+  await page.goto(`${base}/#/article/${(await (await ctx.request.get(`${base}/api/edition/latest`)).json()).leads[0].id}`);
+  await page.waitForSelector('.article.full');
+  const a = await page.locator('.article.full').innerText();
+  for (const f of ['Published', 'Status', 'Access', 'Hardware', 'What changed', 'Why it matters to you', 'Practical applications', 'One thing to try', 'Original sources']) assert.ok(a.includes(f), `missing ${f}`);
+  assert.ok(await page.locator('.article.full .source-list a[target="_blank"]').count() >= 1);
+  await ctx.close();
+});
+
+await t('volumes switch by spine, phone nav and horizontal swipe', async () => {
+  const { ctx, page } = await open(402, 874);
+  await page.goto(`${base}/#/today`); await ready(page);
+  await page.locator('.phone-nav a', { hasText: 'Topics' }).tap();
+  await page.waitForSelector('.theme-topics.volume');
+  assert.match(page.url(), /#\/topics$/);
+  // Swipe left (touch) from Topics -> Saved, using real touch events through CDP.
+  const cdp = await ctx.newCDPSession(page);
+  const touch = async (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  await touch('touchStart', 330, 400);
+  for (let i = 1; i <= 8; i++) await touch('touchMove', 330 - i * 30, 404);
+  await touch('touchEnd', 90, 404);
+  await page.waitForTimeout(300);
+  assert.match(page.url(), /#\/saved$/, `after swipe: ${page.url()}`);
+  await ctx.close();
+  const ipad = await open(1180, 820);
+  await ipad.page.goto(`${base}/#/today`); await ready(ipad.page);
+  await ipad.page.locator('.spine', { hasText: 'Saved' }).tap();
+  await ipad.page.waitForSelector('.theme-saved.volume');
+  await ipad.ctx.close();
+});
+
+await t('search finds items and filters narrow them', async () => {
+  const { ctx, page } = await open(820, 1180);
+  await page.goto(`${base}/#/search`);
+  await page.locator('#q').fill('Godot');
+  await page.waitForSelector('.rows .row');
+  assert.match(await page.locator('.rows').innerText(), /Godot 4\.8/);
+  await page.locator('#q').fill('');
+  await page.locator('.chip', { hasText: 'Open source' }).tap();
+  await page.waitForTimeout(600);
+  const titles = await page.locator('.row-title').allInnerTexts();
+  assert.ok(titles.length >= 2 && titles.every((x) => /Godot|Blender|Qwen/.test(x)), titles.join(' | '));
+  await ctx.close();
+});
+
+await t('category pages show scan status, follow controls, filters and archive', async () => {
+  const { ctx, page } = await open(820, 1180);
+  await page.goto(`${base}/#/topics/comfyui`);
+  await page.waitForFunction(() => /Scan failed/.test(document.querySelector('.cat-head')?.textContent ?? ''), null, { timeout: 8000 });
+  assert.match(await page.locator('.cat-head').innerText(), /Scan failed/);
+  await page.goto(`${base}/#/topics/game-dev`);
+  await page.waitForSelector('.cat-head');
+  assert.ok(await page.locator('.cat-head button', { hasText: /Follow/ }).count() === 1);
+  await page.locator('.tab', { hasText: 'Daily archive' }).tap();
+  await page.waitForSelector('.rows .row-btn');
+  await ctx.close();
+});
+
+await t('assistant opens as a panel on iPad and a sheet on iPhone; an unconnected task shows the fallback, never an answer', async () => {
+  const { ctx, page } = await open(1180, 820);
+  await page.goto(`${base}/#/today`); await ready(page);
+  await page.locator('.orb').tap();
+  await page.waitForTimeout(450);
+  const box = await page.locator('.assistant').boundingBox();
+  assert.ok(box.x > 700 && box.height > 700, `panel at right: ${JSON.stringify(box)}`);
+  await page.locator('#ask-input').fill('Which of today’s releases can I try for free?');
+  await page.locator('.composer button[type="submit"]').tap();
+  await page.waitForSelector('.turn .turn-q');
+  const turn = await page.locator('.turn').last().innerText();
+  assert.match(turn, /Failed|not connected/i);
+  assert.ok(!/Answered/.test(turn));
+  assert.ok(await page.locator('.turn').last().locator('text=Copy question with sources').count() === 1);
+  assert.ok(await page.locator('.turn a[href="https://claude.ai/new"]').count() >= 1);
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(450);
+  assert.equal(await page.locator('.assistant').getAttribute('data-open'), 'false');
+  await ctx.close();
+  const phone = await open(402, 874);
+  await phone.page.goto(`${base}/#/today`); await ready(phone.page);
+  await phone.page.locator('.orb').tap(); await phone.page.waitForTimeout(450);
+  const pb = await phone.page.locator('.assistant').boundingBox();
+  assert.ok(pb.x === 0 && pb.width === 402 && pb.y > 50, `sheet at bottom: ${JSON.stringify(pb)}`);
+  await phone.ctx.close();
+});
+
+const SIZES = [['ipad-portrait', 820, 1180], ['ipad-landscape', 1180, 820], ['iphone-portrait', 402, 874], ['iphone-landscape', 874, 402], ['split-half', 590, 820], ['split-third', 375, 820], ['split-two-thirds', 780, 820]];
+await t('no horizontal overflow (long headlines included) at every size and split-view width', async () => {
+  for (const [name, w, h] of SIZES) {
+    const { ctx, page } = await open(w, h);
+    for (const r of ['today', 'topics', 'article/' + (await (await ctx.request.get(`${base}/api/edition/latest`)).json()).leads[3].id, 'settings']) {
+      await page.goto(`${base}/#/${r}`); await page.waitForTimeout(900);
+      const o = await page.evaluate(() => {
+        const sc = document.querySelector('.volume-scroll');
+        return { doc: document.documentElement.scrollWidth - innerWidth, vol: sc ? sc.scrollWidth - sc.clientWidth : 0 };
+      });
+      assert.ok(o.doc <= 0 && o.vol <= 0, `${name} ${r}: overflow ${JSON.stringify(o)}`);
+    }
+    if (name.startsWith('split')) await page.goto(`${base}/#/today`).then(() => page.waitForTimeout(1200)).then(() => page.screenshot({ path: `${out}/${name}-today.png` }));
+    await ctx.close();
+  }
+});
+
+await t('touch targets are at least 44 px (buttons, tabs, chips, nav, rows)', async () => {
+  const bad = [];
+  for (const [name, w, h] of SIZES.slice(0, 4)) {
+    const { ctx, page } = await open(w, h);
+    for (const r of ['today', 'topics/game-dev', 'saved', 'settings', 'search']) {
+      await page.goto(`${base}/#/${r}`); await page.waitForTimeout(900);
+      const small = await page.evaluate(() => [...document.querySelectorAll('button, .btn, .chip, .tab, .icon-btn, .spine, .phone-nav a, .row-btn, .index-list a, .cat-row a, .orb, .switch, input, select')]
+        .filter((el) => { const r = el.getBoundingClientRect(); const st = getComputedStyle(el); return r.width > 0 && st.visibility !== 'hidden' && !el.closest('[inert], .sr-only') && el.offsetParent !== null; })
+        .map((el) => { const r = el.getBoundingClientRect(); return { el: el.className || el.tagName, text: (el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30), w: Math.round(r.width), h: Math.round(r.height) }; })
+        .filter((x) => (x.h < 44 || x.w < 44) && !/switch/.test(x.el)));
+      for (const s of small) bad.push(`${name} ${r}: ${s.el} "${s.text}" ${s.w}x${s.h}`);
+    }
+    await ctx.close();
+  }
+  assert.equal(bad.length, 0, [...new Set(bad)].slice(0, 12).join('\n'));
+});
+
+await t('palette contrast meets WCAG AA for text pairs used', async () => {
+  const lum = (hex) => { const c = hex.match(/\w\w/g).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+  const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+  const pairs = [['f1efe9', '101010', 4.5, 'ivory on charcoal'], ['8e8b84', '101010', 4.5, 'ash on charcoal'], ['101010', 'ef390f', 4.5, 'charcoal on vermilion'],
+    ['ef390f', '101010', 4.5, 'vermilion on charcoal'], ['101010', 'f1efe9', 4.5, 'charcoal on ivory'], ['5e5b55', 'f1efe9', 4.5, 'stone on ivory']];
+  const fails = pairs.filter(([a, b, min]) => ratio(a, b) < min).map(([a, b, , n]) => `${n} ${ratio(a, b).toFixed(2)}`);
+  assert.deepEqual(fails, []);
+});
+
+await t('reduced motion: no page-open animation, content still reachable', async () => {
+  const { ctx, page } = await open(820, 1180, { reducedMotion: 'reduce' });
+  await page.goto(`${base}/#/topics`); await page.waitForSelector('.cat-row');
+  assert.equal(await page.locator('.page-enter').count(), 0);
+  assert.equal(await page.locator('.cat-row').count(), 14);
+  await ctx.close();
+});
+
+await t('offline: the installed app reads the last downloaded edition and marks itself offline', async () => {
+  const { ctx, page } = await open(820, 1180);
+  await page.goto(`${base}/#/today`); await ready(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); await ready(page);
+  await page.waitForTimeout(1200);
+  const aid = (await (await ctx.request.get(`${base}/api/edition/latest`)).json()).leads[1].id;
+  await page.goto(`${base}/#/article/${aid}`); await page.waitForSelector('.article.full');
+  await page.goto(`${base}/#/today`); await ready(page);
+  await ctx.setOffline(true);
+  await page.reload(); await ready(page);
+  assert.match(await page.locator('.lead-title').innerText(), /Model Hardware Standard/);
+  await page.goto(`${base}/#/article/${aid}`); await page.waitForSelector('.article.full');
+  await page.goto(`${base}/#/settings`); await page.waitForTimeout(600);
+  assert.match(await page.locator('body').innerText(), /Offline/);
+  await ctx.close();
+});
+
+await t('without WebGL the globe and landscape fall back to static drawings', async () => {
+  const b2 = await chromium.launch({ args: ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] });
+  const ctx = await b2.newContext({ viewport: { width: 820, height: 1180 }, storageState });
+  const page = await ctx.newPage();
+  const errors = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto(`${base}/#/today`); await ready(page); await page.waitForTimeout(1500);
+  assert.ok(await page.locator('.globe-wrap svg').count() >= 1, 'globe svg fallback');
+  assert.ok(await page.locator('.terrain .terrain-fallback').count() >= 1, 'terrain fallback');
+  assert.match(await page.locator('.lead-title').innerText(), /Model Hardware Standard/);
+  assert.deepEqual(errors, []);
+  await b2.close();
+});
+
+await t('manifest and icons are installable', async () => {
+  const ctx = await browser.newContext();
+  const m = await (await ctx.request.get(`${base}/manifest.webmanifest`)).json();
+  assert.equal(m.display, 'standalone');
+  for (const i of m.icons) assert.equal((await ctx.request.get(`${base}${i.src}`)).status(), 200, i.src);
+  assert.equal((await ctx.request.get(`${base}/icons/apple-touch-icon.png`)).status(), 200);
+  const sw = await ctx.request.get(`${base}/sw.js`);
+  assert.equal(sw.status(), 200);
+  await ctx.close();
+});
+
+await browser.close();
+const failed = results.filter((r) => r[1] === 'FAIL');
+console.log(`\n${results.length - failed.length}/${results.length} end-to-end checks passed (headless Chromium)`);
+process.exit(failed.length ? 1 : 0);
