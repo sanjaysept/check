@@ -154,8 +154,16 @@ function SourcesAdmin() {
 }
 
 /** Settings when RELAY runs as a claude.ai artifact (no Worker). */
+const FIRECRAWL_TEXT = {
+  unknown: 'Connecting…',
+  ready: 'Your FireCrawl connector. RELAY may only open pages (firecrawl_scrape), only links the search returned, and only during an update you start. Claude asks you to allow it the first time.',
+  unavailable: 'Not available in this view. Updates still run with web search; sources are checked by search only.',
+  'not-connected': 'Not connected or not allowed. Connect FireCrawl in Claude’s connector settings and allow it for RELAY. Until then, sources are checked by search only.',
+} as const;
+
 function HostedSettings() {
   const run = hosted.lastRun.value;
+  const [budget, setBudget] = useState(hosted.pageBudget());
   const st = hosted.storageSummary();
   const eds = hosted.editionList();
   return (
@@ -165,16 +173,25 @@ function HostedSettings() {
         <h2>AI connection</h2>
         <dl class="kv">
           <dt>Where RELAY runs</dt><dd>Inside claude.ai, as your private artifact. Only you (and editors you invite) can read its data.</dd>
-          <dt>Research and questions</dt><dd>{hosted.canAskClaude() ? 'Claude, from this page, on your existing plan. Each question or research run counts toward your usual Claude usage limits. No API key, no extra cost.' : 'Claude is not available in this view.'}</dd>
-          <dt>Model</dt><dd>{hosted.REQUESTED_MODEL} requested.{run?.model ? ` Last run used ${run.model}.` : ''} Any other model is named on the edition and answer.</dd>
+          <dt>Updates and questions</dt><dd>{hosted.canAskClaude() ? 'Claude, from this page, on your existing plan. Each update or question counts toward your usual Claude usage limits. No API key, no extra cost.' : 'Claude is not available in this view.'}</dd>
+          <dt>Update model</dt><dd>{hosted.UPDATE_MODEL} at {hosted.UPDATE_EFFORT} effort, with live web search.{run?.model ? ` Last update ran ${run.model}.` : ''} If Claude runs another model, the issue says so.</dd>
+          <dt>Assistant model</dt><dd>{hosted.ASK_MODEL} requested. Any other model is named on the answer.</dd>
           <dt>Streaming API</dt><dd>Disabled until you authorise API spending</dd>
         </dl>
       </section>
       <section class="settings-group">
-        <h2>Research</h2>
+        <h2>Updates</h2>
         <dl class="kv">
-          <dt>How it runs</dt><dd>Open RELAY and tap “Compile today’s issue”. Claude searches all fourteen volumes in seven passes and saves after each one.</dd>
-          <dt>Last run</dt><dd>{run ? `${run.status}${run.finishedAt ? `, ${fmtDate(run.finishedAt)} ${fmtTime(run.finishedAt)}` : `, started ${relTime(run.startedAt)}`}. ${run.note}` : 'Never'}</dd>
+          <dt>How it runs</dt><dd>Tap “Update now”. Claude searches all fourteen volumes live in seven passes, saving after each. Then FireCrawl opens the most important source pages and Claude checks every claim against the page it cites.</dd>
+          <dt>FireCrawl</dt><dd>{FIRECRAWL_TEXT[hosted.firecrawl.value]}</dd>
+          <dt>Pages per update</dt>
+          <dd>
+            <span class="filters" role="group" aria-label="FireCrawl pages per update">
+              {hosted.PAGE_BUDGETS.map((n) => <button class="chip" aria-pressed={budget === n} onClick={() => void hosted.setPrefs({ pageBudget: n }).then(() => setBudget(n))}>{n === 0 ? 'Off' : n}</button>)}
+            </span>
+            <span class="micro muted">Each page normally uses one FireCrawl credit from your FireCrawl plan.</span>
+          </dd>
+          <dt>Last update</dt><dd>{run ? `${run.status}${run.finishedAt ? `, ${fmtDate(run.finishedAt)} ${fmtTime(run.finishedAt)}` : `, started ${relTime(run.startedAt)}`}. ${run.note}` : 'Never'}</dd>
         </dl>
         <ResearchBar always />
       </section>

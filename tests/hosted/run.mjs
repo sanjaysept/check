@@ -1,6 +1,7 @@
 // Hosted-mode check: builds nothing itself. Serves a relative-base build (arg 1)
 // on a local port and runs it with a mock claude.ai runtime (db + sample), so
-// the artifact data layer, the research guard and the assistant are exercised
+// the artifact data layer, the research guard, the FireCrawl source check and the
+// assistant are exercised
 // in headless Chromium. Usage: node tests/hosted/run.mjs <dist-dir>
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
@@ -18,9 +19,9 @@ const server = createServer(async (req, res) => {
 }).listen(8911, '127.0.0.1');
 
 const seed = JSON.parse(await readFile(join(dir, 'data/preview.json'), 'utf8'));
-const mock = `(() => {
+const makeMock = (fcMode) => `(() => {
   const store = new Map(Object.entries(${JSON.stringify({ 'editions/2026-12-20': { date: seed.edition.date, edition: seed.edition, items: seed.items } })}));
-  window.__store = store; window.__calls = [];
+  window.__store = store; window.__calls = []; window.__mcpCalls = [];
   const snap = (p) => ({ id: p.split('/').pop(), exists: store.has(p), data: () => store.get(p) && JSON.parse(JSON.stringify(store.get(p))), metadata: { fromCache: false, hasPendingWrites: false } });
   const docRef = (p) => ({ id: p.split('/').pop(), path: p, get: async () => snap(p), set: async (d) => { store.set(p, JSON.parse(JSON.stringify(d))); }, update: async (d) => { store.set(p, { ...store.get(p), ...d }); }, delete: async () => { store.delete(p); } });
   const query = (c, ord, lim) => ({
@@ -31,7 +32,7 @@ const mock = `(() => {
   });
   const db = { doc: docRef, collection: (c) => ({ ...query(c), path: c, doc: (id) => docRef(c + '/' + id) }) };
   const sample = async (input, opts = {}) => {
-    window.__calls.push({ model: opts.model, webSearch: opts.webSearch });
+    window.__calls.push({ model: opts.model, effort: opts.effort, webSearch: opts.webSearch, kind: (typeof input === 'string' ? input : '').includes('fact-check desk') ? 'check' : 'other' });
     const text = typeof input === 'string' ? input : input[input.length - 1].content;
     await new Promise((r) => setTimeout(r, 60));
     if (text.includes('daily research desk')) {
@@ -49,13 +50,29 @@ const mock = `(() => {
           sources: [{ url: 'https://press.example/' + first, title: 'Magazine', kind: 'publication', reliability: 'established' }], demos: [], significance: 40 },
       ];
       return { text: 'Here you go:\\n' + JSON.stringify({ scans: ids.map((c) => ({ category: c, state: c === first ? 'updates' : 'quiet', note: 'Mock scan.' })), items }),
-        sources: [{ url: 'https://vendor.example/blog/' + first + '-2-0', title: 'Release post' }, { url: 'https://press.example/' + first, title: 'Magazine' }], modelApplied: 'claude-sonnet-5-5' };
+        sources: [{ url: 'https://vendor.example/blog/' + first + '-2-0', title: 'Release post' }, { url: 'https://press.example/' + first, title: 'Magazine' }], modelApplied: 'claude-opus-5-5' };
+    }
+    if (text.includes('fact-check desk')) {
+      const items = [...text.matchAll(/<item n="(\\d+)">[\\s\\S]*?page url: (\\S+)/g)].map((m) => ({ n: Number(m[1]), url: m[2] }));
+      const checks = items.map(({ n, url }) => url.includes('press.example')
+        ? { n, verdict: 'unsupported', whatChanged: null, publishedAt: null, status: 'unverified', note: 'The page is about something else.' }
+        : url.includes('3d-art')
+          ? { n, verdict: 'partly', whatChanged: 'Version 2.0 adds a node graph and USD export.', publishedAt: null, status: 'released', note: 'Adds USD export.' }
+          : { n, verdict: 'supported', whatChanged: null, publishedAt: null, status: 'released', note: '' });
+      return { text: JSON.stringify({ checks }), sources: [], modelApplied: 'claude-opus-5-5' };
     }
     opts.onText && opts.onText({ text: 'Partial', delta: 'Partial' });
     return { text: 'It needs about 8 GB of VRAM at Q4, so it fits.\\n\\nUncertain: the VRAM figure is an estimate.', sources: [{ url: 'https://vendor.example/docs', title: 'Docs' }], modelApplied: 'claude-sonnet-5-5' };
   };
   sample.limits = async () => ({ webSearch: true, images: false });
-  window.claude = { use: async (n) => (n === 'db' ? db : n === 'sample' ? sample : null) };
+  const mcp = { callTool: async (server, tool, input) => {
+    window.__mcpCalls.push({ server, tool, url: input.url, objective: input.objective });
+    await new Promise((r) => setTimeout(r, 20));
+    if ('${fcMode}' === 'disconnected') throw { code: 'server_not_connected', message: 'FireCrawl is not connected.', server };
+    const doc = { markdown: '# Release\\n\\nThis page describes the release in detail, with enough text to count as a real page.', metadata: { statusCode: 200, title: 'Release', publishedTime: '2026-12-19T09:30:00Z', creditsUsed: 1 } };
+    return { content: [{ type: 'text', text: JSON.stringify(doc) }], payload: doc };
+  } };
+  window.claude = { use: async (n) => (n === 'db' ? db : n === 'sample' ? sample : n === 'mcp' ? mcp : null) };
 })();`;
 
 const results = []; let failed = 0;
@@ -65,7 +82,7 @@ const assert = (c, m) => { if (!c) throw new Error(m); };
 const browser = await chromium.launch();
 const page = await browser.newPage({ viewport: { width: 820, height: 1180 } });
 const errors = []; page.on('pageerror', (e) => errors.push(e.message));
-await page.addInitScript(mock);
+await page.addInitScript(makeMock('ok'));
 // Sandboxed frames may refuse storage: make it throw to prove the shim works.
 await page.addInitScript(() => { for (const n of ['localStorage', 'sessionStorage']) Object.defineProperty(window, n, { get() { throw new DOMException('denied', 'SecurityError'); } }); });
 await page.goto('http://127.0.0.1:8911/index.html');
@@ -73,7 +90,7 @@ await page.goto('http://127.0.0.1:8911/index.html');
 await t('boots in hosted mode from the artifact database, even with storage refused', async () => {
   await page.waitForSelector('.lead-title', { timeout: 15000 });
   assert(/Model Hardware Standard/.test(await page.locator('.lead-title').first().textContent()), 'seed lead missing');
-  assert(await page.locator('text=Compile today’s issue').count() > 0, 'no compile button');
+  assert(await page.locator('button', { hasText: 'Update now' }).count() > 0, 'no update button');
 });
 await t('navigation works without touching the address bar', async () => {
   await page.locator('.spine, .phone-nav a').filter({ hasText: /topics/i }).first().click();
@@ -82,11 +99,12 @@ await t('navigation works without touching the address bar', async () => {
   await page.locator('.spine, .phone-nav a').filter({ hasText: /today/i }).first().click();
   await page.waitForSelector('.lead-title');
 });
-await t('compiling today keeps only links the search returned and saves the edition', async () => {
-  await page.locator('button', { hasText: 'Compile today’s issue' }).click();
+await t('updating keeps only links the search returned, asks Opus 5.5 at high effort, and saves the edition', async () => {
+  await page.locator('button', { hasText: 'Update now' }).click();
   await page.waitForFunction(() => [...window.__store.keys()].some((k) => k.startsWith('editions/') && k !== 'editions/2026-12-20' || (window.__store.get('state/run')?.status ?? 'running') !== 'running'), null, { timeout: 30000 });
   await page.waitForFunction(() => window.__store.get('state/run')?.status && window.__store.get('state/run').status !== 'running', null, { timeout: 30000 });
-  const out = await page.evaluate(() => { const k = [...window.__store.keys()].filter((x) => x.startsWith('editions/')).sort().pop(); return { k, doc: window.__store.get(k), run: window.__store.get('state/run'), calls: window.__calls }; });
+  const out = await page.evaluate(() => { const k = [...window.__store.keys()].filter((x) => x.startsWith('editions/')).sort().pop(); return { k, doc: window.__store.get(k), run: window.__store.get('state/run'), calls: window.__calls, mcp: window.__mcpCalls }; });
+  globalThis.__out = out;
   assert(out.doc.edition.origin === 'research', 'not research: ' + out.k);
   const urls = out.doc.items.map((i) => i.canonicalUrl);
   assert(!urls.some((u) => u.includes('made-up.example')), 'fabricated link kept');
@@ -95,9 +113,26 @@ await t('compiling today keeps only links the search returned and saves the edit
   assert(press && press.status === 'unverified' && press.dateVerified === false, 'press-only item not downgraded');
   assert(out.doc.edition.scans.length === 14 && out.doc.edition.scans.every((s) => s.state !== 'failed'), 'scans wrong');
   assert(out.doc.edition.leadIds.length === 5, 'leads ' + out.doc.edition.leadIds.length);
-  assert(out.calls.every((c) => c.model === 'claude-sonnet-5-5' && c.webSearch === true), 'model or search not requested');
+  const research = out.calls.filter((c) => c.kind !== 'check');
+  assert(research.length === 7 && research.every((c) => c.model === 'claude-opus-5-5' && c.effort === 'high' && c.webSearch === true), 'update model, effort or search not requested: ' + JSON.stringify(research[0]));
   assert(out.run.status === 'complete', 'run ' + out.run.status);
   await page.waitForFunction(() => /Mock tool 2.0/.test(document.querySelector('.lead-title')?.textContent ?? ''), null, { timeout: 10000 });
+});
+await t('FireCrawl opens only returned links within the page budget, and claims are checked against the page', async () => {
+  const out = globalThis.__out;
+  assert(out.mcp.length === 10, 'pages opened: ' + out.mcp.length);
+  assert(out.mcp.every((c) => c.server === 'FireCrawl' && c.tool === 'firecrawl_scrape'), 'wrong tool');
+  assert(out.mcp.every((c) => /^https:\/\/(vendor|press)\.example\//.test(c.url)), 'opened a link the search did not return');
+  assert(out.mcp.every((c) => !/@|sanjay/i.test(c.objective)), 'personal data in FireCrawl request');
+  const checks = out.calls.filter((c) => c.kind === 'check');
+  assert(checks.length === 2 && checks.every((c) => c.model === 'claude-opus-5-5' && c.effort === 'high' && !c.webSearch), 'check calls: ' + JSON.stringify(checks));
+  const art = out.doc.items.find((i) => i.canonicalUrl === 'https://vendor.example/blog/3d-art-2-0');
+  assert(art.pageCheck?.state === 'corrected' && /USD export/.test(art.whatChanged), 'correction not applied');
+  assert(art.dateVerified === true && art.publishedAt === '2026-12-19T09:30:00.000Z', 'page date not used: ' + art.publishedAt);
+  const press = out.doc.items.filter((i) => i.pageCheck?.state === 'unsupported');
+  assert(press.length === 3 && press.every((i) => i.status === 'unverified'), 'unsupported items not marked');
+  assert(out.doc.items.filter((i) => i.pageCheck?.state === 'confirmed').length === 6, 'confirmed count');
+  assert(/FireCrawl opened 10 source pages/.test(out.doc.edition.notes) && /high effort/.test(out.doc.edition.notes), 'notes: ' + out.doc.edition.notes);
 });
 await t('read state is stored in the artifact database', async () => {
   await page.locator('.lead-title').first().click();
@@ -123,6 +158,23 @@ await t('settings shows the hosted connection, not the Worker', async () => {
   await page.screenshot({ path: 'tests/e2e/artifacts/hosted-settings.png' });
 });
 await t('no script errors', async () => { assert(errors.length === 0, errors.join(' | ')); });
+
+await t('without FireCrawl the update still completes, checked by search only', async () => {
+  const p2 = await browser.newPage({ viewport: { width: 402, height: 874 } });
+  const errs = []; p2.on('pageerror', (e) => errs.push(e.message));
+  await p2.addInitScript(makeMock('disconnected'));
+  await p2.goto('http://127.0.0.1:8911/index.html');
+  await p2.waitForSelector('.lead-title', { timeout: 15000 });
+  await p2.locator('button', { hasText: 'Update now' }).first().click();
+  await p2.waitForFunction(() => window.__store.get('state/run')?.status && window.__store.get('state/run').status !== 'running', null, { timeout: 30000 });
+  const o = await p2.evaluate(() => { const k = [...window.__store.keys()].filter((x) => x.startsWith('editions/')).sort().pop(); return { doc: window.__store.get(k), mcp: window.__mcpCalls.length }; });
+  assert(o.mcp === 1, 'kept calling a disconnected connector: ' + o.mcp);
+  assert(o.doc.edition.status === 'complete' && o.doc.edition.origin === 'research', 'edition not saved');
+  assert(/checked by search only/.test(o.doc.edition.notes), 'notes: ' + o.doc.edition.notes);
+  assert(!o.doc.items.some((i) => i.pageCheck), 'page check claimed without FireCrawl');
+  assert(errs.length === 0, errs.join(' | '));
+  await p2.close();
+});
 
 await browser.close(); server.close();
 console.log(results.join('\n'));

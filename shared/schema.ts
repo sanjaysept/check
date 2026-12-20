@@ -216,6 +216,8 @@ export interface Item {
   read: boolean;
   saved: boolean;
   readLater: boolean;
+  /** Hosted mode: the result of opening the cited page with FireCrawl, when it was opened. */
+  pageCheck?: { state: 'confirmed' | 'corrected' | 'unsupported' | 'unreachable'; url: string; at: string; note?: string };
 }
 
 export interface CategoryStatus {

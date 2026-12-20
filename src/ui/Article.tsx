@@ -25,6 +25,13 @@ const KIND_LABEL: Record<string, string> = {
   demo: 'Demo', x: 'X', youtube: 'YouTube', reddit: 'Reddit', publication: 'Publication', community: 'Community',
 };
 
+const PAGE_CHECK_LABEL = {
+  confirmed: 'Page opened with FireCrawl; it says this.',
+  corrected: 'Page opened with FireCrawl; the summary was corrected to match it.',
+  unsupported: 'Page opened with FireCrawl; it does not say this, so it is marked Not verified.',
+  unreachable: 'FireCrawl could not open the page.',
+} as const;
+
 function SourceList({ refs }: { refs: Item['sources'] }) {
   return (
     <ul class="source-list">
@@ -56,7 +63,7 @@ export function ArticleBody({ item, full = false }: { item: Item; full?: boolean
       )}
       {it.status === 'rumor' && <p class="notice"><strong>Unconfirmed.</strong> Reported but not confirmed by the original maker. Kept apart from verified releases.</p>}
       {!it.summarized && <p class="notice">Raw feed entry. It has not been analysed yet, so the personal notes are missing. Open the original source to read it.</p>}
-      {it.status === 'unverified' && it.summarized && <p class="notice">Found by search. The original source could not be opened when this was compiled, so treat every detail as unconfirmed.</p>}
+      {it.status === 'unverified' && it.summarized && <p class="notice">No official source confirmed this when the issue was compiled, so treat every detail as unconfirmed.</p>}
 
       <dl class="facts">
         <dt>Published</dt><dd>{fmtDate(it.publishedAt)}{it.publishedAt && !it.dateVerified ? ' (date not verified at source)' : ''}</dd>
@@ -66,6 +73,7 @@ export function ArticleBody({ item, full = false }: { item: Item; full?: boolean
         <dt>Hardware</dt>
         <dd>{it.hardware ? <>{it.hardware.summary}{it.hardware.estimate ? ' (estimate)' : ''}. {FIT_LABEL[it.hardware.fitsOwnerGpu]}.</> : 'Not stated by the source'}</dd>
         <dt>Origin</dt><dd>{ORIGIN_LABEL[it.origin]}</dd>
+        {it.pageCheck && <><dt>Source check</dt><dd>{PAGE_CHECK_LABEL[it.pageCheck.state]}{it.pageCheck.note ? ` ${it.pageCheck.note}` : ''}</dd></>}
       </dl>
 
       <div class="actions">
