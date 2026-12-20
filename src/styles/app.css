@@ -199,7 +199,8 @@ img { max-width: 100%; display: block; }
   margin: 0 calc(-1 * clamp(20px, 3.2vw, 44px)); padding: 14px clamp(20px, 3.2vw, 44px) 12px;
   overflow: hidden;
 }
-.masthead-meta { display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 44px; padding: 0 0 0 22px; white-space: nowrap; }
+.masthead-meta { position: relative; z-index: 2; display: flex; justify-content: space-between; gap: 12px; align-items: center; min-height: 44px; padding: 0 0 0 22px; white-space: nowrap; }
+.masthead-word { pointer-events: none; }
 .masthead-tools { display: flex; margin-right: 14px; }
 .masthead-tools .icon-btn { color: var(--charcoal); }
 .masthead-tools .badge { background: var(--charcoal) !important; color: var(--vermilion) !important; }
@@ -537,3 +538,10 @@ dialog.sheet::backdrop { background: rgba(0,0,0,0.6); }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
   .page-enter { animation: none; }
 }
+
+/* Hosted research bar */
+.research-bar { display: grid; gap: 10px; }
+.research-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.research-meter { display: block; height: 4px; background: rgba(241, 239, 233, 0.16); }
+.research-meter span { display: block; height: 100%; background: var(--vermilion); transition: width 0.6s ease; }
+.research-log { margin: 0; padding-left: 18px; }

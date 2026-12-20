@@ -3,6 +3,8 @@ import { CATEGORIES } from '../../shared/categories.ts';
 import * as api from '../app/api.ts';
 import { fmtDate, fmtTime, relTime } from '../app/format.ts';
 import { SyncLine, TopBar } from './Shell.tsx';
+import * as hosted from '../app/hosted.ts';
+import { ResearchBar } from './Research.tsx';
 
 const b64ToBytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -151,7 +153,56 @@ function SourcesAdmin() {
   );
 }
 
+/** Settings when RELAY runs as a claude.ai artifact (no Worker). */
+function HostedSettings() {
+  const run = hosted.lastRun.value;
+  const st = hosted.storageSummary();
+  const eds = hosted.editionList();
+  return (
+    <>
+      <TopBar title="Settings" back="#/today" />
+      <section class="settings-group">
+        <h2>AI connection</h2>
+        <dl class="kv">
+          <dt>Where RELAY runs</dt><dd>Inside claude.ai, as your private artifact. Only you (and editors you invite) can read its data.</dd>
+          <dt>Research and questions</dt><dd>{hosted.canAskClaude() ? 'Claude, from this page, on your existing plan. Each question or research run counts toward your usual Claude usage limits. No API key, no extra cost.' : 'Claude is not available in this view.'}</dd>
+          <dt>Model</dt><dd>{hosted.REQUESTED_MODEL} requested.{run?.model ? ` Last run used ${run.model}.` : ''} Any other model is named on the edition and answer.</dd>
+          <dt>Streaming API</dt><dd>Disabled until you authorise API spending</dd>
+        </dl>
+      </section>
+      <section class="settings-group">
+        <h2>Research</h2>
+        <dl class="kv">
+          <dt>How it runs</dt><dd>Open RELAY and tap “Compile today’s issue”. Claude searches all fourteen volumes in seven passes and saves after each one.</dd>
+          <dt>Last run</dt><dd>{run ? `${run.status}${run.finishedAt ? `, ${fmtDate(run.finishedAt)} ${fmtTime(run.finishedAt)}` : `, started ${relTime(run.startedAt)}`}. ${run.note}` : 'Never'}</dd>
+        </dl>
+        <ResearchBar always />
+      </section>
+      <Profile />
+      <Watchlist />
+      <section class="settings-group">
+        <h2>Storage and sync</h2>
+        <dl class="kv">
+          <dt>Stored</dt><dd>{st.editions} edition{st.editions === 1 ? '' : 's'}, {st.items} items, in the artifact’s database</dd>
+          <dt>Editions</dt><dd>{eds.map((e) => `${e.date} (${e.origin === 'seed' ? 'seed' : e.status})`).join(', ') || 'None'}</dd>
+          <dt>Sync</dt><dd>Read, saved and read-later marks sync across your devices when you open this artifact on each.</dd>
+        </dl>
+      </section>
+      <section class="settings-group">
+        <h2>Not available in this version</h2>
+        <p class="micro muted">Daily push notifications, offline reading and Home Screen install need the Cloudflare version (docs/ACTIVATION.md). Here, open the artifact link from Safari or the Claude app.</p>
+      </section>
+      <p class="micro muted" style={{ marginTop: '28px' }}>Fonts: Archivo, Big Shoulders Display and JetBrains Mono under the SIL Open Font License (<a href="licenses/Archivo-OFL.txt" target="_blank" rel="noopener">licences</a>).</p>
+    </>
+  );
+}
+
 export function Settings() {
+  if (api.mode.value === 'hosted') return <HostedSettings />;
+  return <WorkerSettings />;
+}
+
+function WorkerSettings() {
   const [s, setS] = useState<Record<string, any> | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [collecting, setCollecting] = useState<string | null>(null);
@@ -228,7 +279,7 @@ export function Settings() {
           <button class="btn" onClick={() => void api.logout()}>Sign out</button>
         </section>
       )}
-      <p class="micro muted" style={{ marginTop: '28px' }}>Fonts: Archivo, Big Shoulders Display and JetBrains Mono under the SIL Open Font License (<a href="/licenses/Archivo-OFL.txt">licences</a>).</p>
+      <p class="micro muted" style={{ marginTop: '28px' }}>Fonts: Archivo, Big Shoulders Display and JetBrains Mono under the SIL Open Font License (<a href="licenses/Archivo-OFL.txt" target="_blank" rel="noopener">licences</a>).</p>
     </>
   );
 }

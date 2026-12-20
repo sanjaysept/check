@@ -3,7 +3,7 @@ import type { Edition, Item } from '../../shared/schema.ts';
 import * as api from '../app/api.ts';
 import { previousVisit, refreshAll, refreshInbox, refreshSaved, savedCount } from '../app/store.ts';
 import { catName, fmtDate, fmtDay, fmtTime, issueLabel, relTime } from '../app/format.ts';
-import { route } from '../app/router.ts';
+import { replaceRoute, route } from '../app/router.ts';
 import { ArticleRows } from './Article.tsx';
 import { FilterChips, NO_FILTERS } from './Topics.tsx';
 import { STATE_SHORT, SyncLine, TopBar } from './Shell.tsx';
@@ -52,7 +52,7 @@ export function Search() {
     const t = setTimeout(() => {
       setErr(null);
       api.getItems({ q: term || undefined, ...filters, limit: 60 }).then(setItems).catch((e) => setErr(e.message));
-      history.replaceState(null, '', `#/search${term ? `?q=${encodeURIComponent(term)}` : ''}`);
+      replaceRoute(`#/search${term ? `?q=${encodeURIComponent(term)}` : ''}`);
     }, 220);
     return () => clearTimeout(t);
   }, [q, filters]);

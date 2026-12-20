@@ -9,7 +9,12 @@ replaced the earlier floating-paper portfolio brief (Phase 1 tooling remains).
 - Phase 1 (done): tooling, 13 project skills, stack smoke test.
 - Phase 2 (built on `claude/relay-phase-2`): RELAY app, Worker API, D1 schema, seed
   edition, tests, task prompts and activation guide.
-- **Not deployed.** Deployment and the Claude cloud tasks are the owner's steps in
+- Hosted mode: inside a claude.ai artifact frame the app uses the artifact's `db`
+  for storage and `sample` (Claude with web search, `claude-sonnet-5-5` requested) for
+  compiling an issue and the assistant (`src/app/hosted.ts`). Compiling keeps only links
+  the search returned. Build it with `vite build --base ./`, then drop `sw.js`,
+  `setup.html`, `setup/` and `_headers`. No push, offline or scheduled runs there.
+- **Cloudflare path not deployed.** Deployment and the Claude cloud tasks are the owner's steps in
   `docs/ACTIVATION.md`.
 
 ## Constraints
@@ -28,7 +33,7 @@ replaced the earlier floating-paper portfolio brief (Phase 1 tooling remains).
   research.
 - Work on `claude/...` branches. Never commit to or merge into the default branch
   without explicit permission.
-- Never commit `node_modules/`, `dist/`, `dist-smoke/`, `.env*`, `.dev.vars`,
+- Never commit `node_modules/`, `dist/`, `dist-smoke/`, `dist-hosted/`, `.env*`, `.dev.vars`,
   `.wrangler*`, tokens or credentials. Tokens stay server-side (Worker secrets, Claude
   environment network secrets), never in the client bundle.
 - npm is the package manager. Keep `package-lock.json` committed.
@@ -49,6 +54,7 @@ npm run build              # typecheck + production build -> dist/ (incl. sw.js)
 npm run test:unit          # node --test: feeds, canonical URLs, dedupe, push crypto
 npm run test:api           # starts its own wrangler on :8788 + mock routine/feeds
 npm run test:e2e           # headless Chromium against :8787 (build + dev:worker first)
+npm run test:hosted        # hosted (artifact) mode against a mock claude.ai runtime
 node tests/e2e/shots.mjs   # screenshots at 820x1180, 1180x820, 402x874, 874x402
 node scripts/validate-edition.ts <file.json>   # check a research edition
 npm run smoke              # Phase 1 stack smoke test

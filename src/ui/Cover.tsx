@@ -10,11 +10,12 @@ import { ArticleRows, StatusTags } from './Article.tsx';
 import { Globe, Terrain } from './Visuals.tsx';
 import { IconArrow, IconBell, IconCorner, IconSearch, IconSettings } from './icons.tsx';
 import { SourceExplorer } from './Sources.tsx';
+import { ResearchBar } from './Research.tsx';
 
 gsap.registerPlugin(ScrollTrigger);
 
 const STATE_TEXT: Record<string, string> = {
-  complete: 'All 14 volumes scanned', partial: 'Some sources could not be scanned', failed: 'Today’s scan failed', pending: 'Today’s scan has not run yet',
+  complete: 'All 14 volumes scanned', partial: 'Some sources could not be scanned', failed: 'Today’s scan failed', pending: 'Today’s scan has not run yet', running: 'Researching now', none: 'No edition yet',
 };
 
 function useCountTween(target: number) {
@@ -64,7 +65,7 @@ export function Cover() {
     if (api.mode.value === 'live') {
       api.getSources().then((r) => setSourceHealth({ ids: r.sources.map((s) => s.id), failing: r.sources.filter((s) => s.last_status === 'error').map((s) => s.id) })).catch(() => {});
     }
-  }, [ed?.date]);
+  }, [ed?.date, ed?.publishedAt]);
 
   // One orchestrated moment: the masthead letters rise once per session.
   useEffect(() => {
@@ -129,8 +130,9 @@ export function Cover() {
         </div>
       </dl>
 
-      {stale && <p class="banner"><strong>Showing the last good edition.</strong> Today’s edition is not available yet; {ed?.date} is shown until research succeeds.</p>}
+      {stale && api.mode.value !== 'hosted' && <p class="banner"><strong>Showing the last good edition.</strong> Today’s edition is not available yet; {ed?.date} is shown until research succeeds.</p>}
       {loadError.value && <p class="banner"><strong>Offline.</strong> {loadError.value} You are reading the last downloaded edition.</p>}
+      <ResearchBar />
       {api.mode.value === 'preview' && <p class="banner"><strong>Preview.</strong> Static preview of the seed edition. Saving is kept on this device only; the assistant and settings need the RELAY server.</p>}
 
       <div class="cover-field">

@@ -1,9 +1,11 @@
+import './app/storage-shim.ts';
 import { render } from 'preact';
 import { useEffect } from 'preact/hooks';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { gsap } from 'gsap';
 import './styles/app.css';
 import * as api from './app/api.ts';
+import * as hosted from './app/hosted.ts';
 import { route } from './app/router.ts';
 import { currentArticle, previousVisit, refreshAll } from './app/store.ts';
 import { Shell, TopBar } from './ui/Shell.tsx';
@@ -56,7 +58,7 @@ async function start() {
   const root = document.getElementById('app')!;
   render(<App />, root);
   await api.boot();
-  if (api.mode.value === 'live' || api.mode.value === 'preview' || api.mode.value === 'offline') {
+  if (api.mode.value === 'live' || api.mode.value === 'preview' || api.mode.value === 'offline' || api.mode.value === 'hosted') {
     const v = await api.visit().catch(() => ({ previous: null }));
     previousVisit.value = v.previous;
     localStorage.setItem('relay:last-visit', new Date().toISOString());
@@ -66,8 +68,14 @@ async function start() {
   window.addEventListener('offline', () => { api.online.value = false; });
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden && api.mode.value === 'live') void refreshAll();
+    if (!document.hidden && api.mode.value === 'hosted' && !hosted.research.value.running) void hosted.reload().then(refreshAll);
   });
-  if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  if (api.mode.value === 'hosted') {
+    // Research saves progress as it goes: refresh the views when stored data changes.
+    let t: ReturnType<typeof setTimeout> | undefined;
+    hosted.dataVersion.subscribe(() => { clearTimeout(t); t = setTimeout(() => void refreshAll(), 400); });
+  }
+  if ('serviceWorker' in navigator && import.meta.env.PROD && !hosted.inHostFrame()) {
     navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* offline reading unavailable */ });
   }
 }

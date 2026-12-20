@@ -87,10 +87,10 @@ function Turn({ job, onRetry }: { job: AskJob; onRetry: (q: string) => void }) {
           <span class={`status-dot ${job.status === 'failed' || job.status === 'timeout' ? 'status-warn' : 'status-ok'}`} />
           {isStopped && pending === false && (job.status === 'queued' || job.status === 'researching')
             ? 'Stopped waiting. The task may still answer; it will appear here when you reopen RELAY.'
-            : STATE_TEXT[job.status]}
+            : job.mode === 'api' && job.status === 'researching' ? 'Researching. Claude is searching the web; this usually takes under a minute.' : STATE_TEXT[job.status]}
         </p>
       )}
-      {job.status === 'answered' && job.answer && (
+      {(job.status === 'answered' || (job.status === 'researching' && job.mode === 'api')) && job.answer && (
         <div class="turn-a">{job.answer.split(/\n{2,}/).map((p) => <p>{p}</p>)}</div>
       )}
       {job.uncertainty && <p class="notice" style={{ marginTop: '8px' }}><strong>Uncertain:</strong> {job.uncertainty}</p>}
@@ -103,7 +103,7 @@ function Turn({ job, onRetry }: { job: AskJob; onRetry: (q: string) => void }) {
       <div class="turn-actions">
         {job.status === 'answered' && <button class="link-btn" onClick={copy}><IconCopy class="arrow" style={{ verticalAlign: '-4px' }} /> {copied ? 'Copied' : 'Copy'}</button>}
         {(job.status === 'failed' || job.status === 'timeout' || isStopped) && job.mode !== 'unconfigured' && <button class="link-btn" onClick={() => onRetry(job.question)}><IconRefresh class="arrow" style={{ verticalAlign: '-4px' }} /> Retry</button>}
-        {pending && <button class="link-btn" onClick={() => { localStorage.setItem(STOPPED_KEY, JSON.stringify([...stopped(), job.id])); jobs.value = [...jobs.value]; }}><IconStop class="arrow" style={{ verticalAlign: '-4px' }} /> Stop waiting</button>}
+        {pending && <button class="link-btn" onClick={() => { if (api.mode.value === 'hosted') { api.stopJob(job.id); return; } localStorage.setItem(STOPPED_KEY, JSON.stringify([...stopped(), job.id])); jobs.value = [...jobs.value]; }}><IconStop class="arrow" style={{ verticalAlign: '-4px' }} /> Stop waiting</button>}
         {job.sessionUrl && <a class="link-btn" href={job.sessionUrl} target="_blank" rel="noopener noreferrer">View task</a>}
         {(job.mode === 'unconfigured' || job.status === 'failed' || job.status === 'timeout') && <FallbackActions text={fallbackText} />}
         <span class="micro muted" style={{ marginLeft: 'auto', alignSelf: 'center' }}>{fmtTime(job.updatedAt)}{job.model ? `, ${job.model}` : ''}</span>
@@ -131,7 +131,8 @@ export function Assistant() {
   const panel = useRef<HTMLElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const threadRef = useRef<HTMLOListElement>(null);
-  const live = api.mode.value === 'live';
+  const live = api.canAsk();
+  const hostedMode = api.mode.value === 'hosted';
   useKeyboardInset();
 
   // Load history once signed in.
@@ -153,7 +154,7 @@ export function Assistant() {
           if (job.status !== j.status || job.updatedAt !== j.updatedAt) jobs.value = jobs.value.map((x) => (x.id === job.id ? job : x));
         } catch { /* transient */ }
       }
-    }, 8000);
+    }, hostedMode ? 1200 : 8000);
     return () => clearInterval(t);
   }, [jobs.value, live]);
 
@@ -206,7 +207,9 @@ export function Assistant() {
         <ol class="thread" ref={threadRef} aria-live="polite" style={{ listStyle: 'none', margin: 0 }}>
           {jobs.value.length === 0 && (
             <li class="turn" style={{ borderBottom: 0 }}>
-              <p class="turn-a muted">Questions go to a Claude Code research task that reads the original sources and answers with citations. Answers usually take a few minutes; you can close this panel meanwhile.</p>
+              <p class="turn-a muted">{hostedMode
+                ? 'Questions go to Claude with web search, on your own plan, and come back with the sources it found. The first question asks you to allow Claude for this page.'
+                : 'Questions go to a Claude Code research task that reads the original sources and answers with citations. Answers usually take a few minutes; you can close this panel meanwhile.'}</p>
             </li>
           )}
           {jobs.value.map((j) => <Turn key={j.id} job={j} onRetry={send} />)}

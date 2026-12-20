@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CATEGORIES } from '../../shared/categories.ts';
-import { VOLUMES, go, route, volumeHref, type Volume } from '../app/router.ts';
+import { VOLUMES, go, goBack, route, volumeHref, type Volume } from '../app/router.ts';
 import { categories, latest, reducedMotion, savedCount, totalUnread, unreadInbox } from '../app/store.ts';
 import * as api from '../app/api.ts';
 import { pad2, relTime } from '../app/format.ts';
@@ -90,7 +90,7 @@ export function TopBar({ title, back, children }: { title: string; back?: string
   return (
     <div class="topbar">
       {back !== undefined && (
-        <button class="icon-btn" aria-label="Back" onClick={() => (history.length > 1 ? history.back() : go(back))}><IconBack /></button>
+        <button class="icon-btn" aria-label="Back" onClick={() => goBack(back)}><IconBack /></button>
       )}
       <h1 class="topbar-title">{title}</h1>
       {children}
