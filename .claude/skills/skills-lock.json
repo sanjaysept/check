@@ -1,0 +1,135 @@
+{
+  "note": "Provenance for project-local skills. Each folder is a verbatim copy of the upstream path at the given commit; files in addedFromRepoRoot were copied from the upstream repository root for licensing. Upstream hook settings were NOT installed.",
+  "installedAt": "2026-12-20",
+  "skills": {
+    "frontend-design": {
+      "repo": "https://github.com/anthropics/skills",
+      "commit": "c82f95bc9d46711013adb11f692bcd915f559ce0",
+      "path": "skills/frontend-design",
+      "license": "Apache-2.0",
+      "addedFromRepoRoot": [],
+      "treeSha256": "89a6e59de80320a32e8b4c597a329ef3c503f624a2e68874bb0475dfb66dbf4b"
+    },
+    "build-threejs-scroll-worlds": {
+      "repo": "https://github.com/MengTo/Skills",
+      "commit": "b94a46da91b50358f961db38ad27c37ac10beb69",
+      "path": "agent-skills/web-design/build-threejs-scroll-worlds",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "a986e62be5dec9704618c59e7a6bdd8ec6b75194737dbf9dd8c09753c9e20ab6"
+    },
+    "3d-paper-material": {
+      "repo": "https://github.com/MengTo/Skills",
+      "commit": "b94a46da91b50358f961db38ad27c37ac10beb69",
+      "path": "agent-skills/3d/3d-paper-material",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "df645d04b64f2b6f5ab2a8c9b42072560b0e9c618e846d8766001d179606a372"
+    },
+    "paper-cinder-transition": {
+      "repo": "https://github.com/MengTo/Skills",
+      "commit": "b94a46da91b50358f961db38ad27c37ac10beb69",
+      "path": "agent-skills/web-design/paper-cinder-transition",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "407b716e28a1ee6023270939707bb25f8539c936dfab842ad523d9f4650d4a38"
+    },
+    "gsap-core": {
+      "repo": "https://github.com/greensock/gsap-skills",
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "path": "skills/gsap-core",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "986ed72862e19ad92764e3b2bf5a3ca96849f75088c3da2207fa8bd36e9181a0"
+    },
+    "gsap-timeline": {
+      "repo": "https://github.com/greensock/gsap-skills",
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "path": "skills/gsap-timeline",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "cd7e130bea22a7f8543c552b1f19b2244dae415fa99dd325917cdc65d988d737"
+    },
+    "gsap-scrolltrigger": {
+      "repo": "https://github.com/greensock/gsap-skills",
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "path": "skills/gsap-scrolltrigger",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "f2c736b10358e8565e06392ad7d2c2cf8419934513651d276ce1c55dc3dad714"
+    },
+    "gsap-performance": {
+      "repo": "https://github.com/greensock/gsap-skills",
+      "commit": "aed9cfd3277740755f6bfc1155c7aa645403b760",
+      "path": "skills/gsap-performance",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "cc6eb000de4164423506b1d0b6cb93780ad912e57580c14a4a8bfbf3d8bd8b35"
+    },
+    "threejs-shaders": {
+      "repo": "https://github.com/CloudAI-X/threejs-skills",
+      "commit": "0e181866f095b5f06d005133876e926515390d95",
+      "path": "skills/threejs-shaders",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "9e49c4fce596ba1af9fde1f41868641ca8e6d9518cde1ef03c5c285bfedd98df"
+    },
+    "threejs-materials": {
+      "repo": "https://github.com/CloudAI-X/threejs-skills",
+      "commit": "0e181866f095b5f06d005133876e926515390d95",
+      "path": "skills/threejs-materials",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "b543e1a460a103a7287ea2770bf69c22a2df9aeea5fa326ca91d850152092ea0"
+    },
+    "threejs-performance": {
+      "repo": "https://github.com/CloudAI-X/threejs-skills",
+      "commit": "0e181866f095b5f06d005133876e926515390d95",
+      "path": "skills/threejs-performance",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "003d7600ef1c18cf6131b2b8796361988098540851bad4e012e9ca6414ed3138"
+    },
+    "threejs-interaction": {
+      "repo": "https://github.com/CloudAI-X/threejs-skills",
+      "commit": "0e181866f095b5f06d005133876e926515390d95",
+      "path": "skills/threejs-interaction",
+      "license": "MIT",
+      "addedFromRepoRoot": [
+        "LICENSE"
+      ],
+      "treeSha256": "28e95f97f63651c228a9543149a67830edd32cc2063ae3bcfe34967258505b91"
+    },
+    "impeccable": {
+      "repo": "https://github.com/pbakaus/impeccable",
+      "commit": "ba1ff6f68a9f5ac8b0ef3275214765a0ec41a83f",
+      "path": ".claude/skills/impeccable",
+      "license": "Apache-2.0",
+      "addedFromRepoRoot": [
+        "LICENSE",
+        "NOTICE.md"
+      ],
+      "treeSha256": "c3d718346ad1b43f39fef76889dc25db569cf5334dc173d88b550a7f04122da0"
+    }
+  }
+}

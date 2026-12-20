@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Stack smoke test</title>
+    <style>
+      body { margin: 0; font: 14px system-ui, sans-serif; }
+      #gl { display: block; width: 320px; height: 200px; }
+      .spacer { height: 150vh; }
+      #trigger { height: 100vh; background: #eee; }
+    </style>
+  </head>
+  <body>
+    <canvas id="gl" width="320" height="200"></canvas>
+    <div class="spacer"></div>
+    <section id="trigger">ScrollTrigger target</section>
+    <div class="spacer"></div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
