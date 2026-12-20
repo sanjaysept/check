@@ -1,6 +1,7 @@
 # Local development secrets for `wrangler dev`. Copy to .dev.vars (git-ignored).
 # Generate real values with: node scripts/setup-secrets.mjs   (or /setup.html in the app)
-OWNER_PASSPHRASE_HASH=pbkdf2$20000$REPLACE$REPLACE
+# Hash format: pbkdf2:<iterations>:<salt>:<hash>  (":" avoids $-expansion in env files)
+OWNER_PASSPHRASE_HASH=pbkdf2:20000:REPLACE:REPLACE
 INGEST_TOKEN=replace-with-a-long-random-token-0000000000
 ANSWER_TOKEN=replace-with-a-different-long-random-token-00
 VAPID_PUBLIC_KEY=
@@ -8,3 +9,6 @@ VAPID_PRIVATE_KEY=
 # Leave these empty until the Claude question task exists:
 ROUTINE_FIRE_URL=
 ROUTINE_FIRE_TOKEN=
+# Tests only (tests/api/run.mjs sets these itself). Never set them in production:
+# ALLOW_LOCAL_FEEDS=true      allows http:// feeds on localhost
+# ALLOW_LOCAL_ROUTINE=true    accepts a loopback mock as ROUTINE_FIRE_URL

@@ -327,6 +327,12 @@ await t('push subscriptions only accept known push services', async () => {
   const t1 = await call('POST', '/api/push/test');
   assert.equal(t1.status, 200); assert.equal(t1.json.sent, 0);
 });
+await t('an edition from another model is flagged, not hidden', async () => {
+  const r = await ingest(edition({ model: 'some-other-model', items: [], lead: [], scans: scans('quiet') }));
+  assert.equal(r.status, 200);
+  const n = (await call('GET', '/api/notifications')).json.notifications;
+  assert.ok(n.some((x) => x.kind === 'system' && /some-other-model/.test(x.body)));
+});
 await t('the inbox records editions and answers', async () => {
   const n = (await call('GET', '/api/notifications')).json.notifications;
   assert.ok(n.some((x) => x.kind === 'edition'));

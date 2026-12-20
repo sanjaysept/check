@@ -84,6 +84,12 @@ export async function ingestEdition(env: Env, sub: EditionSubmission, origin: 'r
   await env.DB.prepare('UPDATE runs SET finished_at=?2, status=?3, stats=?4 WHERE id=?1')
     .bind(runId, nowIso(), status === 'complete' ? 'ok' : 'partial', JSON.stringify(stats)).run();
 
+  // No silent model substitution: an edition produced by any other model is flagged in the inbox.
+  const expected = env.ROUTINE_MODEL ?? 'claude-sonnet-5-5';
+  if (origin === 'research' && !sub.model.toLowerCase().startsWith(expected.toLowerCase())) {
+    await addNotification(env.DB, 'system', 'Edition produced by a different model',
+      `The ${sub.editionDate} edition reports model "${sub.model}", not ${expected}. Check the daily task's model setting.`, '/#/settings');
+  }
   if (origin === 'research' && sub.editionDate === today) {
     const pushedKey = `pushed:${sub.editionDate}`;
     const already = await getSetting<boolean>(env.DB, pushedKey, false);

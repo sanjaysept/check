@@ -3,7 +3,7 @@ export interface Env {
   ASSETS: Fetcher;
   /** Public origin of this deployment, e.g. https://relay.example.workers.dev */
   PUBLIC_ORIGIN: string;
-  /** "pbkdf2$<iterations>$<saltB64url>$<hashB64url>" — generated on /setup.html */
+  /** "pbkdf2:<iterations>:<saltB64url>:<hashB64url>" (legacy "$" separators accepted) — generated on /setup.html */
   OWNER_PASSPHRASE_HASH?: string;
   SESSION_DAYS?: string;
   /** Bearer token for POST /api/ingest/* (daily research task only). */
