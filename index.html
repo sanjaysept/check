@@ -3,10 +3,22 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <title>Portfolio</title>
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#101010" />
+    <meta name="description" content="RELAY: a private daily technology briefing." />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="RELAY" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
+    <title>RELAY</title>
   </head>
   <body>
-    <main id="app"></main>
-    <script type="module" src="/src/main.ts"></script>
+    <div id="app"></div>
+    <noscript><p style="padding:24px;color:#f1efe9;background:#101010;font-family:sans-serif">RELAY needs JavaScript to load your briefing.</p></noscript>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,0 +1,10 @@
+# Local development secrets for `wrangler dev`. Copy to .dev.vars (git-ignored).
+# Generate real values with: node scripts/setup-secrets.mjs   (or /setup.html in the app)
+OWNER_PASSPHRASE_HASH=pbkdf2$20000$REPLACE$REPLACE
+INGEST_TOKEN=replace-with-a-long-random-token-0000000000
+ANSWER_TOKEN=replace-with-a-different-long-random-token-00
+VAPID_PUBLIC_KEY=
+VAPID_PRIVATE_KEY=
+# Leave these empty until the Claude question task exists:
+ROUTINE_FIRE_URL=
+ROUTINE_FIRE_TOKEN=

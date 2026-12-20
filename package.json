@@ -4,13 +4,23 @@
   "description": "Touch-first 3D portfolio (Phase 1: tooling and skills only)",
   "scripts": {
     "dev": "vite",
-    "typecheck": "tsc --noEmit",
-    "build": "tsc --noEmit && vite build",
+    "dev:worker": "wrangler dev --local --port 8787 --ip 127.0.0.1 --test-scheduled",
+    "db:migrate:local": "wrangler d1 migrations apply relay --local",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p worker/tsconfig.json",
+    "build": "npm run typecheck && vite build",
     "preview": "vite preview",
+    "icons": "node scripts/make-icons.mjs",
+    "secrets:dev": "node scripts/setup-secrets.mjs --dev",
+    "test:unit": "node --test tests/unit/*.test.mjs",
+    "test:api": "node tests/api/run.mjs",
+    "test:e2e": "node tests/e2e/run.mjs",
+    "test": "npm run test:unit && npm run test:api && npm run test:e2e",
+    "sources:check": "NODE_USE_ENV_PROXY=1 node scripts/test-sources.ts",
+    "seed:local": "node scripts/seed.mjs",
     "smoke:build": "vite build --config tests/smoke/vite.config.ts",
     "smoke": "npm run smoke:build && node tests/smoke/run.cjs",
     "verify:skills": "node scripts/verify-skills.mjs",
-    "check": "npm run verify:skills && npm run build && npm run smoke"
+    "check": "npm run verify:skills && npm run build && npm run smoke && npm test"
   },
   "repository": {
     "type": "git",
@@ -22,14 +32,23 @@
   },
   "homepage": "https://github.com/sanjaysept/check#readme",
   "dependencies": {
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/big-shoulders-display": "^5.3.1",
+    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@preact/signals": "^2.12.0",
+    "fast-xml-parser": "^5.12.1",
     "gsap": "^3.15.1",
-    "three": "^0.187.0"
+    "preact": "^11.3.0",
+    "three": "^0.187.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261217.1",
     "@types/node": "^26.6.12",
     "@types/three": "^0.187.0",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "vite": "^8.4.4",
+    "wrangler": "^4.176.0"
   },
   "private": true,
   "type": "module",

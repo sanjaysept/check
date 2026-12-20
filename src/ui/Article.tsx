@@ -1,0 +1,149 @@
+import { useEffect, useState } from 'preact/hooks';
+import type { Item } from '../../shared/schema.ts';
+import {
+  FIT_LABEL, ORIGIN_LABEL, PRICING_LABEL, STATUS_LABEL, catShort, fmtDate, host, pad2, questionWithSources,
+} from '../app/format.ts';
+import { currentArticle, updateItem, withPatch } from '../app/store.ts';
+import { openAssistant } from './Assistant.tsx';
+import { IconBookmark, IconClock, IconCopy, IconExternal } from './icons.tsx';
+import * as api from '../app/api.ts';
+import { go } from '../app/router.ts';
+
+export function StatusTags({ it, compact = false }: { it: Item; compact?: boolean }) {
+  return (
+    <>
+      <span class={`tag ${it.status === 'released' ? 'solid' : it.status === 'rumor' || it.status === 'unverified' ? 'warn' : ''}`}>{STATUS_LABEL[it.status]}</span>
+      {!compact && it.pricing !== 'unknown' && <span class="tag">{PRICING_LABEL[it.pricing]}</span>}
+      {!it.summarized && <span class="tag ghost">Unsummarised</span>}
+      {(it.origin === 'seed' || it.origin === 'fixture') && <span class="tag ghost">{ORIGIN_LABEL[it.origin]}</span>}
+    </>
+  );
+}
+
+const KIND_LABEL: Record<string, string> = {
+  official: 'Official', 'developer-blog': 'Dev blog', github: 'GitHub', huggingface: 'Hugging Face', paper: 'Paper', docs: 'Docs',
+  demo: 'Demo', x: 'X', youtube: 'YouTube', reddit: 'Reddit', publication: 'Publication', community: 'Community',
+};
+
+function SourceList({ refs }: { refs: Item['sources'] }) {
+  return (
+    <ul class="source-list">
+      {refs.map((s) => (
+        <li>
+          <a href={s.url} target="_blank" rel="noopener noreferrer">
+            <span class="src-title">{s.title}</span>
+            <span class="src-host">{host(s.url)}</span>
+            <span class="src-kind tag ghost">{KIND_LABEL[s.kind] ?? s.kind}{s.reliability === 'primary' ? ', primary' : s.reliability === 'community' ? ', community' : ''}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Every field the brief asks for, in reading order. */
+export function ArticleBody({ item, full = false }: { item: Item; full?: boolean }) {
+  const it = withPatch(item);
+  const [copied, setCopied] = useState(false);
+  const primary = it.sources[0]?.url ?? it.canonicalUrl;
+  return (
+    <div class={`article ${full ? 'full' : ''}`}>
+      {full && (
+        <>
+          <div class="article-meta"><StatusTags it={it} /></div>
+          <h1>{it.title}</h1>
+        </>
+      )}
+      {it.status === 'rumor' && <p class="notice"><strong>Unconfirmed.</strong> Reported but not confirmed by the original maker. Kept apart from verified releases.</p>}
+      {!it.summarized && <p class="notice">Raw feed entry. It has not been analysed yet, so the personal notes are missing. Open the original source to read it.</p>}
+      {it.status === 'unverified' && it.summarized && <p class="notice">Found by search. The original source could not be opened when this was compiled, so treat every detail as unconfirmed.</p>}
+
+      <dl class="facts">
+        <dt>Published</dt><dd>{fmtDate(it.publishedAt)}{it.publishedAt && !it.dateVerified ? ' (date not verified at source)' : ''}</dd>
+        <dt>Status</dt><dd>{STATUS_LABEL[it.status]}</dd>
+        <dt>Access</dt><dd>{PRICING_LABEL[it.pricing]}{it.runsLocally === true ? ', runs locally' : it.runsLocally === false ? ', cloud only' : ''}</dd>
+        <dt>Volumes</dt><dd>{it.categories.map(catShort).join(', ')}</dd>
+        <dt>Hardware</dt>
+        <dd>{it.hardware ? <>{it.hardware.summary}{it.hardware.estimate ? ' (estimate)' : ''}. {FIT_LABEL[it.hardware.fitsOwnerGpu]}.</> : 'Not stated by the source'}</dd>
+        <dt>Origin</dt><dd>{ORIGIN_LABEL[it.origin]}</dd>
+      </dl>
+
+      <div class="actions">
+        <a class="btn primary" href={primary} target="_blank" rel="noopener noreferrer"><IconExternal />Open original</a>
+        <button class="btn" aria-pressed={it.saved} onClick={() => updateItem(it, { saved: !it.saved })}><IconBookmark filled={it.saved} />{it.saved ? 'Saved' : 'Save'}</button>
+        <button class="btn" aria-pressed={it.readLater} onClick={() => updateItem(it, { readLater: !it.readLater })}><IconClock />{it.readLater ? 'In read later' : 'Read later'}</button>
+        <button class="btn" onClick={() => updateItem(it, { read: !it.read })}>{it.read ? 'Mark unread' : 'Mark read'}</button>
+        <button class="btn accent" onClick={() => { currentArticle.value = it; openAssistant(); }}>Ask about this</button>
+        <button class="btn" onClick={async () => {
+          await navigator.clipboard?.writeText(questionWithSources(`Tell me more about: ${it.title}`, it));
+          setCopied(true); setTimeout(() => setCopied(false), 1800);
+        }}><IconCopy />{copied ? 'Copied' : 'Copy with sources'}</button>
+      </div>
+
+      {it.whatChanged && (
+        <section class="article-section"><h3>What changed</h3><p>{it.whatChanged}</p></section>
+      )}
+      {it.summarized && it.whyItMatters && (
+        <section class="article-section"><h3>Why it matters to you</h3><p>{it.whyItMatters}</p></section>
+      )}
+      {it.practical.length > 0 && (
+        <section class="article-section"><h3>Practical applications</h3><ul>{it.practical.map((p) => <li>{p}</li>)}</ul></section>
+      )}
+      {it.tryThis && (
+        <section class="article-section try-this"><h3>One thing to try</h3><p>{it.tryThis}</p></section>
+      )}
+      <section class="article-section"><h3>Original sources</h3><SourceList refs={it.sources} /></section>
+      {it.demos.length > 0 && <section class="article-section"><h3>Demonstrations</h3><SourceList refs={it.demos} /></section>}
+
+    </div>
+  );
+}
+
+/** Weather-style rows; tapping a row expands the article in place. */
+export function ArticleRows({ items, numbered = true, from = 'today', openFirst = false }: { items: Item[]; numbered?: boolean; from?: string; openFirst?: boolean }) {
+  const [open, setOpen] = useState<string | null>(openFirst ? items[0]?.id ?? null : null);
+  if (!items.length) return null;
+  return (
+    <ul class="rows">
+      {items.map((raw, i) => {
+        const it = withPatch(raw);
+        const isOpen = open === it.id;
+        return (
+          <li class={`row ${it.read ? 'read' : ''}`} key={it.id}>
+            <button class="row-btn" aria-expanded={isOpen} aria-controls={`body-${it.id}`} onClick={() => {
+              setOpen(isOpen ? null : it.id);
+              if (!isOpen) { currentArticle.value = it; if (!it.read) void updateItem(it, { read: true }); }
+            }}>
+              <span class="row-num">{numbered ? pad2(i + 1) : ''}</span>
+              <span class="row-title">{!it.read && <span class="row-unread" aria-label="Unread" />}{it.title}</span>
+              <span class="row-side">{fmtDate(it.publishedAt, { day: 'numeric', month: 'short' })}</span>
+              <span class="row-meta micro">
+                <StatusTags it={it} compact />
+                <span>{catShort(it.categories[0] ?? '')}</span>
+                <span>{host(it.sources[0]?.url ?? it.canonicalUrl)}</span>
+              </span>
+            </button>
+            <div class="expander" id={`body-${it.id}`} data-open={isOpen}>
+              <div>{isOpen && <ArticleBody item={it} />}{isOpen && <p class="micro"><a href={`#/article/${it.id}?from=${from}`}>Open as page</a></p>}</div>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+export function ArticlePage({ id }: { id: string }) {
+  const [item, setItem] = useState<Item | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    setItem(null); setErr(null);
+    api.getItem(id).then((it) => {
+      setItem(it); currentArticle.value = it;
+      if (!it.read) void updateItem(it, { read: true });
+    }).catch((e) => setErr(e.message));
+  }, [id]);
+  if (err) return <div class="empty"><h3>This article is not available offline.</h3><p>{err}</p><button class="btn" onClick={() => go('#/today')}>Back to today</button></div>;
+  if (!item) return <p class="micro muted" style={{ padding: '24px 0' }}>Loading article…</p>;
+  return <ArticleBody item={item} full />;
+}

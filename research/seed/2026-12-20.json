@@ -1,0 +1,244 @@
+{
+  "editionDate": "2026-12-20",
+  "kind": "seed",
+  "model": "build session (seed, compiled by hand)",
+  "runStartedAt": "2026-12-20T10:00:00Z",
+  "notes": "Seed edition compiled during the build session, not by the scheduled research task. Only anthropic.com could be read at source from the build environment; those items are verified against the original pages. Other leads came from web-search summaries and are marked Not verified until the first scheduled run confirms them. Publication times are not given on the source pages, so only dates are shown.",
+  "lead": [
+    "https://www.anthropic.com/news/model-hardware-standard-arm",
+    "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+    "https://www.anthropic.com/conjectures",
+    "https://www.anthropic.com/news/disrupting-deceptive-recruitment-russia",
+    "https://www.anthropic.com/news/policy-principles-embedded-evaluators"
+  ],
+  "items": [
+    {
+      "title": "Model Hardware Standard extends to device fleets and low-power chips, with Arm as co-developer",
+      "canonicalUrl": "https://www.anthropic.com/news/model-hardware-standard-arm",
+      "categories": ["agents", "radar"],
+      "publishedAt": "2026-12-16T12:00:00Z",
+      "dateVerified": true,
+      "status": "preview",
+      "whatChanged": "Anthropic, Arm and HHMI Janelia report a year of work taking the Model Hardware Standard (MHS), a specification that lets AI agents operate physical devices within per-device safety limits, from single devices to large networked fleets and to low-memory, low-power chips (the post's example is the chip inside a temperature sensor). Infineon is making its chips MHS-compatible, NXP is exploring it, Universal Robots has used it to let agents program its arms, AWS is adding support to its open-source Strands Agents toolkit, and Oracle is exploring it for robots in data centres and labs. MHS remains a research preview; Anthropic says it is preparing to open-source the standard, with no date given.",
+      "whyItMatters": "This is the agent-to-hardware layer arriving through mainstream toolkits. For your automation interests, the useful signal is AWS Strands Agents gaining MHS support: once the standard is published, the same agent patterns you would use for Blender or Unreal tooling could drive turntables, lighting rigs or capture hardware with explicit safety limits. Nothing is downloadable yet.",
+      "practical": [
+        "Watch for the open-source release of the specification before building against it",
+        "Agent-driven capture or photogrammetry rigs with per-device safety limits",
+        "AWS Strands Agents as one toolkit that will speak MHS"
+      ],
+      "tryThis": "Read the physical-AI case studies page to see how agents and safety limits are described, then note which of your studio devices expose a network API an agent could one day call.",
+      "hardware": null,
+      "pricing": "unknown",
+      "runsLocally": null,
+      "significance": 62,
+      "sources": [
+        { "url": "https://www.anthropic.com/news/model-hardware-standard-arm", "title": "Advancing the Model Hardware Standard with Arm", "kind": "official", "reliability": "primary" },
+        { "url": "https://newsroom.arm.com/news/arm-anthropic-model-hardware-standard", "title": "Arm announcement", "kind": "official", "reliability": "primary" },
+        { "url": "https://www.anthropic.com/news/model-hardware-standard-research-preview", "title": "Model Hardware Standard research preview", "kind": "official", "reliability": "primary" }
+      ],
+      "demos": [
+        { "url": "https://www.anthropic.com/physical-ai", "title": "Physical AI case studies", "kind": "official", "reliability": "primary" }
+      ]
+    },
+    {
+      "title": "Anthropic will block LLM pretraining research in its next Opus model and slows models’ gains on LLM R&D",
+      "canonicalUrl": "https://www.anthropic.com/news/expanding-safeguards-ai-research",
+      "categories": ["llm", "agents"],
+      "publishedAt": "2026-12-18T12:00:00Z",
+      "dateVerified": true,
+      "status": "announced",
+      "whatChanged": "Starting with its next Opus model, Anthropic will block Claude from helping with LLM pretraining research: pretraining data, tokenizers, model architectures, optimizers and scaling, at all model sizes. Since Claude Fable 5.2 it has also changed training so released models improve more slowly at LLM R&D. Blocked requests fall back automatically to an earlier Claude model in the apps; API developers can opt in. Coding and ML work on non-LLM models is not targeted, and most RL and kernel work is not blocked, though the post says blocks may be imperfect. It also says a June safeguard weakened answers without telling users, calls that the wrong choice, and says it now falls back visibly instead.",
+      "whyItMatters": "Your day-to-day use (Unreal, Houdini, Blender scripting, web code, agents) is outside the blocked area. Where it touches you: if you ever fine-tune or train small models for texture or terrain generation, architecture and optimizer questions may get routed to an older model. The visible fallback means you will see when that happens rather than getting quietly weaker answers.",
+      "practical": [
+        "Expect a visible fallback notice if a question strays into LLM architecture or tokenizer work",
+        "Non-LLM ML (procedural generators, classifiers, recommenders) is explicitly not targeted"
+      ],
+      "tryThis": null,
+      "hardware": null,
+      "pricing": "unknown",
+      "runsLocally": null,
+      "significance": 56,
+      "sources": [
+        { "url": "https://www.anthropic.com/news/expanding-safeguards-ai-research", "title": "Expanding our safeguards on AI research", "kind": "official", "reliability": "primary" },
+        { "url": "https://www.anthropic.com/dec-2026-aird-risk-update", "title": "December 2026 AI R&D risk update", "kind": "official", "reliability": "primary" }
+      ],
+      "demos": []
+    },
+    {
+      "title": "Claude Conjectures: an open catalogue of candidate biology discoveries and up to $100M in grants to test them",
+      "canonicalUrl": "https://www.anthropic.com/conjectures",
+      "categories": ["llm", "radar"],
+      "publishedAt": "2026-12-17T12:00:00Z",
+      "dateVerified": true,
+      "status": "released",
+      "whatChanged": "Anthropic published an open catalogue of several hundred candidate biology discoveries, selected from tens of thousands that Claude surfaced, with up to $100M in grants to test them: per conjecture, $120,000 in cash (including up to $20,000 indirect costs) plus $100,000 in Claude credits, one grant per conjecture. Applications are open with no deadline and reviews start in the first week of January; applicants need an academic or nonprofit institution with Claude Enterprise or Team access. Alongside it: VIA-align, described as an open-source tool (licence not stated on the page), the mgdb connector, a same-day bioRxiv preprint, and “Genome gazing”, which gives Claude up to 64,000 letters of DNA.",
+      "whyItMatters": "Not a tool for your environment pipeline, and the grants are not open to individuals. It is the clearest current example of running a model at scale to generate candidates, filtering hard, and publishing the shortlist for humans to verify, which is the same shape as large-scale procedural variant search.",
+      "practical": [
+        "Read the methods pages for how candidates were filtered before publication",
+        "The mgdb connector page shows how Anthropic documents a Claude connector"
+      ],
+      "tryThis": "Skim the mgdb methods page as a model for documenting your own Blender or Houdini tool connector.",
+      "hardware": null,
+      "pricing": "unknown",
+      "runsLocally": null,
+      "significance": 48,
+      "sources": [
+        { "url": "https://www.anthropic.com/conjectures", "title": "Introducing Claude Conjectures", "kind": "official", "reliability": "primary" },
+        { "url": "https://conjectures.claude.com/", "title": "Claude Conjectures catalogue", "kind": "official", "reliability": "primary" },
+        { "url": "https://conjectures.claude.com/grant-terms", "title": "Grant terms", "kind": "official", "reliability": "primary" },
+        { "url": "https://www.biorxiv.org/content/10.64898/2026.12.17.774882v1", "title": "Preprint on bioRxiv", "kind": "paper", "reliability": "primary" }
+      ],
+      "demos": [
+        { "url": "https://conjectures.claude.com/methods/mgdb", "title": "Methods: mgdb connector", "kind": "docs", "reliability": "primary" },
+        { "url": "https://conjectures.claude.com/methods/via-align", "title": "Methods: VIA-align", "kind": "docs", "reliability": "primary" }
+      ]
+    },
+    {
+      "title": "Disrupting the use of Claude in a deceptive recruitment operation for Russia’s war in Ukraine: how a 52-person operation used AI for its back office",
+      "canonicalUrl": "https://www.anthropic.com/news/disrupting-deceptive-recruitment-russia",
+      "categories": ["llm"],
+      "publishedAt": "2026-12-15T12:00:00Z",
+      "dateVerified": true,
+      "status": "released",
+      "whatChanged": "Anthropic, OpenAI and Meta each disrupted a deceptive recruitment operation that targeted economically vulnerable job seekers in countries including Zimbabwe, the DR Congo and Ecuador with offers of noncombat work; the report says recruits were meant to be enlisted as frontline soldiers. Anthropic flagged an account in September 2026 and found at least 12 accounts in an operation of at least 52 people. Claude was used for back-office work (CRM, scripts, an app, payroll, route planning) and refused requests such as falsifying a bank statement and fake guarantee letters. Anthropic banned the accounts, shared indicators with other platforms and published a full PDF report.",
+      "whyItMatters": "Low direct impact on your work. It shows what providers watch for in agentic back-office use and why account-level monitoring exists; useful context if you automate business workflows with Claude.",
+      "practical": [],
+      "tryThis": null,
+      "hardware": null,
+      "pricing": "unknown",
+      "runsLocally": null,
+      "significance": 30,
+      "sources": [
+        { "url": "https://www.anthropic.com/news/disrupting-deceptive-recruitment-russia", "title": "Disrupting the use of Claude in a deceptive recruitment operation", "kind": "official", "reliability": "primary" },
+        { "url": "https://www.anthropic.com/document/disrupting-deceptive-recruitment-russia", "title": "Full report (PDF)", "kind": "official", "reliability": "primary" },
+        { "url": "https://transparency.meta.com/recent-updates/reporting-deceptive-recruitment-network-across-tech-platforms", "title": "Meta statement", "kind": "official", "reliability": "primary" }
+      ],
+      "demos": []
+    },
+    {
+      "title": "Anthropic proposes seven principles for laws embedding independent evaluators inside frontier AI companies",
+      "canonicalUrl": "https://www.anthropic.com/news/policy-principles-embedded-evaluators",
+      "categories": ["radar", "llm"],
+      "publishedAt": "2026-12-15T12:00:00Z",
+      "dateVerified": true,
+      "status": "announced",
+      "whatChanged": "Anthropic set out seven principles for a law requiring frontier developers to host independent verification organisations (IVOs) with access comparable to internal safety staff. IVOs would focus on a limited set of catastrophic risks (loss of control, automated AI R&D, biological weapons, offensive cyber operations, weight security), publish neutral reports, stay independent and be licensed. Suggested coverage includes models trained with more than 10^25 FLOPs, which the post calls an imperfect metric. It urges laws in 2027 and says it has already embedded a team from METR.",
+      "whyItMatters": "Policy, not tooling. If laws like this pass, release cadence for frontier models could slow or come with published evaluation reports, which affects when new model capabilities reach the tools you use.",
+      "practical": [],
+      "tryThis": null,
+      "hardware": null,
+      "pricing": "unknown",
+      "runsLocally": null,
+      "significance": 26,
+      "sources": [
+        { "url": "https://www.anthropic.com/news/policy-principles-embedded-evaluators", "title": "Policy principles for embedding independent evaluators", "kind": "official", "reliability": "primary" },
+        { "url": "https://www.anthropic.com/news/an-update-on-independent-evaluators", "title": "An update on independent evaluators", "kind": "official", "reliability": "primary" }
+      ],
+      "demos": []
+    },
+    {
+      "title": "Unreal Engine 5.9 reported released, with web export among the changes",
+      "canonicalUrl": "https://forums.unrealengine.com/t/unreal-engine-5-9-released/2880274",
+      "categories": ["game-dev", "3d-art"],
+      "publishedAt": "2026-12-10T12:00:00Z",
+      "dateVerified": false,
+      "status": "unverified",
+      "whatChanged": "Web-search summaries report that Unreal Engine 5.9 was released on 10 December 2026, with web export and updates to animation, rendering and worldbuilding. The official forum announcement could not be opened from the build session, so none of this is confirmed yet.",
+      "whyItMatters": "If confirmed, this is the most consequential item for you: worldbuilding and rendering changes land directly in your environment work, and web export would connect your Unreal scenes to interactive web delivery.",
+      "practical": ["Check the release notes for PCG and worldbuilding changes before upgrading a live project"],
+      "tryThis": "Open the official release notes and confirm the web export details before planning around them.",
+      "hardware": null,
+      "pricing": "unknown",
+      "runsLocally": true,
+      "significance": 80,
+      "sources": [
+        { "url": "https://forums.unrealengine.com/t/unreal-engine-5-9-released/2880274", "title": "Epic forum announcement (found via search, not opened)", "kind": "official", "reliability": "primary" }
+      ],
+      "demos": []
+    },
+    {
+      "title": "Godot 4.8 reported stable, with texture streaming to save VRAM",
+      "canonicalUrl": "https://godotengine.org/news",
+      "categories": ["game-dev"],
+      "publishedAt": "2026-12-10T12:00:00Z",
+      "dateVerified": false,
+      "status": "unverified",
+      "whatChanged": "Web-search summaries report Godot 4.8 stable around 10 December 2026, listing texture streaming to save VRAM, a Trail3D node, .NET 10 support and Vision Pro export. Not yet confirmed on godotengine.org.",
+      "whyItMatters": "Texture streaming would make Godot more practical for the dense, texture-heavy environments you build, and it is free and open source for indie projects.",
+      "practical": [],
+      "tryThis": "Confirm the release post on godotengine.org, then test texture streaming with one of your heavier environment scenes.",
+      "hardware": null,
+      "pricing": "open-source",
+      "runsLocally": true,
+      "significance": 64,
+      "sources": [
+        { "url": "https://godotengine.org/news", "title": "Godot news (found via search, not opened)", "kind": "official", "reliability": "primary" }
+      ],
+      "demos": []
+    },
+    {
+      "title": "Blender 5.3 reported released",
+      "canonicalUrl": "https://www.blender.org/download/releases/5-3/",
+      "categories": ["3d-art"],
+      "publishedAt": null,
+      "dateVerified": false,
+      "status": "unverified",
+      "whatChanged": "Web-search results point to a Blender 5.3 release page, with a release around 10 November 2026. The page could not be opened from the build session, so the date and contents are unconfirmed.",
+      "whyItMatters": "Blender is core to your pipeline; the release notes decide whether existing add-ons and geometry-node setups need checking before upgrading.",
+      "practical": [],
+      "tryThis": null,
+      "hardware": null,
+      "pricing": "open-source",
+      "runsLocally": true,
+      "significance": 58,
+      "sources": [
+        { "url": "https://www.blender.org/download/releases/5-3/", "title": "Blender 5.3 release page (found via search, not opened)", "kind": "official", "reliability": "primary" }
+      ],
+      "demos": []
+    },
+    {
+      "title": "Qwen4-35B-A3B reported as open weights under Apache 2.0 with 1M-token context",
+      "canonicalUrl": "https://huggingface.co/blog/qwen4",
+      "categories": ["open-models", "llm"],
+      "publishedAt": "2026-12-04T12:00:00Z",
+      "dateVerified": false,
+      "status": "unverified",
+      "whatChanged": "Web-search summaries report Qwen4-35B-A3B released on 4 December 2026 as open weights under Apache 2.0, with a 1M-token context and BF16, FP8 and GGUF builds. Sources disagree on the active parameter count (3B or 3.8B). Not confirmed at source.",
+      "whyItMatters": "A permissively licensed mixture-of-experts model with GGUF builds is the kind of local model you could run beside Blender or Unreal for scripting help without a subscription.",
+      "practical": ["Local scripting assistant for Blender Python or Unreal Python via a GGUF runtime"],
+      "tryThis": "Confirm the model card and licence on Hugging Face before downloading.",
+      "hardware": { "summary": "Estimate, not published: about 20 GB for 4-bit weights alone, so it will not fit entirely in 16 GB VRAM; mixture-of-experts offload to system RAM is the usual workaround.", "estimate": true, "fitsOwnerGpu": "no", "vramGb": 20 },
+      "pricing": "open-source",
+      "runsLocally": true,
+      "significance": 60,
+      "sources": [
+        { "url": "https://huggingface.co/blog/qwen4", "title": "Hugging Face blog (found via search, not opened)", "kind": "huggingface", "reliability": "established" }
+      ],
+      "demos": []
+    }
+  ],
+  "rumors": [],
+  "scans": [
+    { "category": "llm", "state": "partial", "note": "Anthropic news read at source. Other model vendors were unreachable from the build session.", "failedSources": ["OpenAI news", "Google DeepMind blog", "arXiv cs.CL"] },
+    { "category": "agents", "state": "partial", "note": "Anthropic news read at source; agent framework release feeds were unreachable.", "failedSources": ["GitHub release feeds"] },
+    { "category": "radar", "state": "partial", "note": "Anthropic news read at source; other sources unreachable.", "failedSources": ["Hacker News", "Simon Willison"] },
+    { "category": "game-dev", "state": "partial", "note": "Leads found via web search only; official sites unreachable.", "failedSources": ["Unreal Engine", "Godot", "Unity", "Bevy"] },
+    { "category": "3d-art", "state": "partial", "note": "Leads found via web search only; official sites unreachable.", "failedSources": ["Blender", "SideFX", "80 Level"] },
+    { "category": "open-models", "state": "partial", "note": "Lead found via web search only; Hugging Face unreachable.", "failedSources": ["Hugging Face blog", "GitHub release feeds"] },
+    { "category": "ai-backend", "state": "failed", "note": "No source for this volume was reachable from the build session.", "failedSources": ["DuckDB", "Cloudflare blog", "GitHub release feeds"] },
+    { "category": "ai-video-editing", "state": "failed", "note": "No source for this volume was reachable from the build session.", "failedSources": ["all"] },
+    { "category": "gen-image", "state": "failed", "note": "No source for this volume was reachable from the build session.", "failedSources": ["all"] },
+    { "category": "gen-video", "state": "failed", "note": "No source for this volume was reachable from the build session.", "failedSources": ["all"] },
+    { "category": "comfyui", "state": "failed", "note": "No source for this volume was reachable from the build session.", "failedSources": ["ComfyUI changelog", "GitHub release feeds"] },
+    { "category": "higgsfield", "state": "failed", "note": "No source for this volume was reachable from the build session.", "failedSources": ["Higgsfield changelog"] },
+    { "category": "motion-design", "state": "failed", "note": "No source for this volume was reachable from the build session.", "failedSources": ["all"] },
+    { "category": "frontend", "state": "failed", "note": "No source for this volume was reachable from the build session.", "failedSources": ["three.js releases", "WebKit blog", "Codrops"] }
+  ],
+  "suggestedCategories": [
+    {
+      "name": "Physical AI and devices",
+      "rationale": "Agents operating hardware now has a cross-industry standard in research preview with chipmaker, robot and cloud partners. It fits none of the fourteen volumes cleanly and would matter if you build agent-driven capture or studio rigs.",
+      "evidence": ["https://www.anthropic.com/news/model-hardware-standard-arm", "https://www.anthropic.com/physical-ai"]
+    }
+  ]
+}

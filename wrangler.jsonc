@@ -1,0 +1,35 @@
+// Cloudflare Worker + static assets + D1 for RELAY.
+// Fill in the two REPLACE_ values before the first deploy (see docs/ACTIVATION.md).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "relay",
+  "main": "worker/src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "relay",
+      "database_id": "REPLACE_WITH_YOUR_D1_DATABASE_ID",
+      "migrations_dir": "worker/migrations"
+    }
+  ],
+  // Every 10 minutes: sweep question timeouts and drain due feeds in bounded
+  // batches. The daily collection window opens at 08:00 Asia/Kolkata (02:30 UTC).
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "vars": {
+    "PUBLIC_ORIGIN": "https://relay.REPLACE_WITH_YOUR_SUBDOMAIN.workers.dev",
+    "ROUTINE_MODEL": "claude-sonnet-5-5",
+    "SESSION_DAYS": "30",
+    "ASK_TIMEOUT_MINUTES": "30",
+    "FEED_BATCH_SIZE": "8",
+    "VAPID_SUBJECT": "mailto:relay-owner@example.invalid",
+    "ANTHROPIC_API_ENABLED": "false"
+  },
+  "observability": { "enabled": true }
+}

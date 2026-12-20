@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>RELAY setup</title>
+  <link rel="stylesheet" href="/setup/setup.css" />
+</head>
+<body>
+  <main>
+    <h1>RELAY setup</h1>
+    <p>This page creates your private keys on this device. Nothing is sent anywhere. Copy each value into the Cloudflare dashboard (Workers, relay, Settings, Variables and Secrets, type “Secret”), then close this page.</p>
+    <button id="gen" type="button">Generate secrets</button>
+    <div id="out" hidden>
+      <section>
+        <h2>1. Your passphrase</h2>
+        <p>Keep it in your password manager. You use it to sign in to RELAY. It is not stored anywhere else.</p>
+        <div class="row"><code id="passphrase"></code><button data-copy="passphrase" type="button">Copy</button></div>
+      </section>
+      <section>
+        <h2>2. Worker secrets</h2>
+        <p>Add each as a Secret on the relay Worker.</p>
+        <div id="secrets"></div>
+      </section>
+      <section>
+        <h2>3. Claude task network secrets</h2>
+        <p>In each Claude Code cloud environment, add a network secret for your RELAY host with the Bearer header: the research environment gets <b>INGEST_TOKEN</b>, the question environment gets <b>ANSWER_TOKEN</b>. Never paste these into a task prompt.</p>
+      </section>
+      <p class="warn">Generating again creates different values. If you already saved some, finish with this set.</p>
+    </div>
+  </main>
+  <script type="module" src="/setup/setup.js"></script>
+</body>
+</html>

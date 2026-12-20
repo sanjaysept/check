@@ -22,3 +22,10 @@ tests/smoke/artifacts/
 .vscode/
 .idea/
 npm-debug.log*
+
+# Wrangler local state and secrets
+.wrangler/
+.dev.vars
+test-results/
+.wrangler-dev-passphrase
+tests/e2e/artifacts/
