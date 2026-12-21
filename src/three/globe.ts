@@ -48,7 +48,7 @@ export function mountGlobe(canvas: HTMLCanvasElement, opts: { reducedMotion: boo
   scene.add(globe);
   const lineGeo = new BufferGeometry();
   lineGeo.setAttribute('position', new Float32BufferAttribute(latLongLines(1), 3));
-  const lineMat = new LineBasicMaterial({ color: 0xef390f, transparent: true, opacity: 0.9 });
+  const lineMat = new LineBasicMaterial({ color: 0xe46a43, transparent: true, opacity: 0.9 });
   globe.add(new LineSegments(lineGeo, lineMat));
 
   // Outer orbit rings — the "instrument" layer.

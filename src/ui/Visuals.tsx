@@ -14,7 +14,7 @@ function GlobeFallback() {
   const lats = [-60, -30, 0, 30, 60];
   return (
     <svg viewBox="-110 -110 220 220" class="globe-fallback" aria-hidden="true">
-      <g fill="none" stroke="#ef390f" stroke-width="1.2">
+      <g fill="none" stroke="#e46a43" stroke-width="1.2">
         <circle r="100" />
         {lats.map((l) => <ellipse rx={100 * Math.cos((l * Math.PI) / 180)} ry={12 * Math.cos((l * Math.PI) / 180)} cy={-100 * Math.sin((l * Math.PI) / 180)} />)}
         {[0, 30, 60, 90, 120, 150].map((a) => <ellipse rx={Math.abs(100 * Math.cos((a * Math.PI) / 180))} ry="100" />)}

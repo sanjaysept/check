@@ -14,6 +14,7 @@ import type { AskJob, CategoryStatus, Edition, Item, ResearchItem } from '../../
 import { ResearchItem as ResearchItemSchema } from '../../shared/schema.ts';
 import { CATEGORIES } from '../../shared/categories.ts';
 import { canonicalUrl, istDate, itemId } from '../../shared/feeds.ts';
+import { openingOff } from './opening.ts';
 
 /* ---------------- platform handles (typed loosely: platform-owned) ---------------- */
 
@@ -67,7 +68,7 @@ export const canAskClaude = () => !!sample;
 
 interface EditionDoc { date: string; edition: Edition; items: Item[] }
 type ItemState = Record<string, { read?: boolean; saved?: boolean; readLater?: boolean }>;
-interface Prefs { categories: Record<string, { followed?: boolean; favorite?: boolean }>; watchlist: string[]; profile: string; lastVisit: string | null; pageBudget?: number }
+interface Prefs { categories: Record<string, { followed?: boolean; favorite?: boolean }>; watchlist: string[]; profile: string; lastVisit: string | null; pageBudget?: number; opening?: boolean }
 export interface RunRecord { startedAt: string; finishedAt: string | null; status: 'running' | 'complete' | 'partial' | 'failed'; model: string | null; note: string }
 
 const DEFAULT_PROFILE = 'Real-time 3D environment artist and Unreal Engine developer. Uses Blender and Houdini; works on procedural environment creation. Interested in AI-assisted production pipelines, indie game development, interactive website development, and AI agents and automation. Primary GPU: NVIDIA RTX 5070 Ti with 16 GB VRAM. Prioritise production quality, performance, compatibility, workflow acceleration and practical usefulness.';
@@ -94,6 +95,7 @@ async function loadAll(): Promise<void> {
   editions = eds.docs.filter((d) => d.exists).map((d) => d.data() as unknown as EditionDoc).filter((d) => d?.edition && Array.isArray(d.items));
   if (st) { stateLoaded = !st.metadata.fromCache || st.exists; if (st.exists) state = { ...((st.data()?.s as ItemState) ?? {}) }; }
   if (pr) { prefsLoaded = !pr.metadata.fromCache || pr.exists; if (pr.exists) prefs = { ...prefs, ...(pr.data() as Partial<Prefs>) }; }
+  if (prefs.opening === false) openingOff.value = true;
   if (run?.exists) lastRun.value = run.data() as unknown as RunRecord;
   dataVersion.value++;
 }

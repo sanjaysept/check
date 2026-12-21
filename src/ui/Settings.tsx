@@ -5,6 +5,7 @@ import { fmtDate, fmtTime, relTime } from '../app/format.ts';
 import { SyncLine, TopBar } from './Shell.tsx';
 import * as hosted from '../app/hosted.ts';
 import { ResearchBar } from './Research.tsx';
+import { openingOff, setOpening } from '../app/opening.ts';
 
 const b64ToBytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
 const standalone = () => matchMedia('(display-mode: standalone)').matches || (navigator as Navigator & { standalone?: boolean }).standalone === true;
@@ -161,6 +162,21 @@ const FIRECRAWL_TEXT = {
   'not-connected': 'Not connected or not allowed. Connect FireCrawl in Claude’s connector settings and allow it for RELAY. Until then, sources are checked by search only.',
 } as const;
 
+function OpeningSetting() {
+  const on = !openingOff.value;
+  const choose = (v: boolean) => { setOpening(v); if (api.mode.value === 'hosted') void hosted.setPrefs({ opening: v }); };
+  return (
+    <section class="settings-group">
+      <h2>Opening animation</h2>
+      <p class="micro muted">Five quick shots, then RELAY, once each time you open the app. Tap anywhere to skip. It never plays when your device asks for reduced motion.</p>
+      <span class="filters" role="group" aria-label="Opening animation">
+        <button class="chip" aria-pressed={on} onClick={() => choose(true)}>On</button>
+        <button class="chip" aria-pressed={!on} onClick={() => choose(false)}>Off</button>
+      </span>
+    </section>
+  );
+}
+
 function HostedSettings() {
   const run = hosted.lastRun.value;
   const [budget, setBudget] = useState(hosted.pageBudget());
@@ -197,6 +213,7 @@ function HostedSettings() {
       </section>
       <Profile />
       <Watchlist />
+      <OpeningSetting />
       <section class="settings-group">
         <h2>Storage and sync</h2>
         <dl class="kv">
@@ -267,6 +284,7 @@ function WorkerSettings() {
       <Push />
       {live && <Profile />}
       {live && <Watchlist />}
+      <OpeningSetting />
       {live && <SourcesAdmin />}
 
       <section class="settings-group">

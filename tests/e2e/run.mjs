@@ -30,8 +30,12 @@ async function t(name, fn) {
   try { await fn(); results.push([name, 'pass']); console.log(`ok   ${name}`); }
   catch (e) { results.push([name, 'FAIL']); console.log(`FAIL ${name}\n     ${e.message.split('\n').slice(0, 4).join('\n     ')}`); }
 }
+// The opening sequence plays once per session; most checks start after it, as on a second open.
+const skipOpening = () => { try { sessionStorage.setItem('relay:opening-seen', '1'); } catch {} };
 const open = async (w, h, opts = {}) => {
-  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, storageState, ...opts });
+  const { opening, ...rest } = opts;
+  const ctx = await browser.newContext({ viewport: { width: w, height: h }, hasTouch: true, storageState, ...rest });
+  if (!opening) await ctx.addInitScript(skipOpening);
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -205,14 +209,48 @@ await t('touch targets are at least 44 px (buttons, tabs, chips, nav, rows)', as
 await t('palette contrast meets WCAG AA for text pairs used', async () => {
   const lum = (hex) => { const c = hex.match(/\w\w/g).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-  const pairs = [['f1efe9', '101010', 4.5, 'ivory on charcoal'], ['8e8b84', '101010', 4.5, 'ash on charcoal'], ['101010', 'ef390f', 4.5, 'charcoal on vermilion'],
-    ['ef390f', '101010', 4.5, 'vermilion on charcoal'], ['101010', 'f1efe9', 4.5, 'charcoal on ivory'], ['5e5b55', 'f1efe9', 4.5, 'stone on ivory']];
+  const pairs = [['f1efe9', '101010', 4.5, 'ivory on charcoal'], ['8e8b84', '101010', 4.5, 'ash on charcoal'], ['f1efe9', '93321a', 4.5, 'ivory on oxide'],
+    ['e6d3ca', '93321a', 4.5, 'muted on oxide'], ['e46a43', '101010', 4.5, 'ember on charcoal'], ['101010', 'e46a43', 4.5, 'charcoal on ember (badges)'],
+    ['93321a', 'f1efe9', 4.5, 'oxide on ivory'], ['101010', 'f1efe9', 4.5, 'charcoal on ivory'], ['5e5b55', 'f1efe9', 4.5, 'stone on ivory']];
   const fails = pairs.filter(([a, b, min]) => ratio(a, b) < min).map(([a, b, , n]) => `${n} ${ratio(a, b).toFixed(2)}`);
   assert.deepEqual(fails, []);
 });
 
-await t('reduced motion: no page-open animation, content still reachable', async () => {
-  const { ctx, page } = await open(820, 1180, { reducedMotion: 'reduce' });
+await t('opening: five shots, then RELAY lands on the masthead and the sequence removes itself', async () => {
+  const { ctx, page, errors } = await open(820, 1180, { opening: true });
+  await page.goto(`${base}/#/today`);
+  await page.waitForSelector('.opening', { timeout: 5000 });
+  const seen = new Set();
+  const until = Date.now() + 12000;
+  while (Date.now() < until) {
+    const st = await page.evaluate(() => { const o = document.querySelector('.opening'); return o ? `${o.dataset.phase}:${o.dataset.shot}` : 'gone'; });
+    if (st === 'gone') break;
+    seen.add(st); await page.waitForTimeout(60);
+  }
+  for (let i = 1; i <= 5; i++) assert.ok(seen.has(`shots:${i}`), `shot ${i} not shown: ${[...seen]}`);
+  assert.ok([...seen].some((x) => x.startsWith('word')), 'word not shown');
+  assert.equal(await page.locator('.opening').count(), 0, 'opening still on screen');
+  await ready(page);
+  await page.reload(); await ready(page);
+  assert.equal(await page.locator('.opening').count(), 0, 'played twice in one session');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await t('opening: a tap skips it at once', async () => {
+  const { ctx, page } = await open(402, 874, { opening: true });
+  await page.goto(`${base}/#/today`);
+  await page.waitForSelector('.opening', { timeout: 5000 }); await page.waitForTimeout(700);
+  await page.locator('.opening-skip').tap();
+  await page.waitForSelector('.opening', { state: 'detached', timeout: 1500 });
+  await ready(page);
+  await ctx.close();
+});
+
+await t('reduced motion: no opening or page-open animation, content still reachable', async () => {
+  const { ctx, page } = await open(820, 1180, { reducedMotion: 'reduce', opening: true });
+  await page.goto(`${base}/#/today`); await ready(page);
+  assert.equal(await page.locator('.opening').count(), 0, 'opening shown with reduced motion');
   await page.goto(`${base}/#/topics`); await page.waitForSelector('.cat-row');
   assert.equal(await page.locator('.page-enter').count(), 0);
   assert.equal(await page.locator('.cat-row').count(), 14);
@@ -240,6 +278,7 @@ await t('offline: the installed app reads the last downloaded edition and marks 
 await t('without WebGL the globe and landscape fall back to static drawings', async () => {
   const b2 = await chromium.launch({ args: ['--disable-webgl', '--disable-webgl2', '--disable-3d-apis'] });
   const ctx = await b2.newContext({ viewport: { width: 820, height: 1180 }, storageState });
+  await ctx.addInitScript(skipOpening);
   const page = await ctx.newPage();
   const errors = []; page.on('pageerror', (e) => errors.push(e.message));
   await page.goto(`${base}/#/today`); await ready(page); await page.waitForTimeout(1500);

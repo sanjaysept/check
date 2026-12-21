@@ -96,8 +96,13 @@ Keep the smoke test separate from the app. Never import from `tests/` in `src/`.
 
 ## Design rules
 
-- Palette: vermilion `#EF390F`, charcoal `#101010`, ivory `#F1EFE9`.
-- Volumes: Today is charcoal, Topics vermilion, Saved ivory.
+- Palette (owner changed it from the brighter vermilion `#EF390F`, too intense to read):
+  oxide `#93321A` for accent surfaces, always with ivory text; ember `#E46A43` for accent
+  text and lines on charcoal; charcoal `#101010`; ivory `#F1EFE9`.
+- Volumes: Today is charcoal, Topics oxide, Saved ivory.
+- Opening sequence (`src/ui/Opening.tsx`): five quick-cut shots drawn on a 2D canvas,
+  then RELAY lands on the masthead. Once per session, skippable by any tap or Escape,
+  off in Settings, never with reduced motion. Hard cuts only: no bright flashes.
 - Self-hosted Archivo, Big Shoulders Display and JetBrains Mono.
 - No grain on body text. No reference images in the UI. No rounded dashboard cards,
   purple gradients or glassmorphism.

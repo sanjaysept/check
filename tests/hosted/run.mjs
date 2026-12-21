@@ -88,6 +88,9 @@ await page.addInitScript(() => { for (const n of ['localStorage', 'sessionStorag
 await page.goto('http://127.0.0.1:8911/index.html');
 
 await t('boots in hosted mode from the artifact database, even with storage refused', async () => {
+  await page.waitForSelector('.opening', { timeout: 5000 });
+  await page.locator('.opening-skip').click();
+  await page.waitForSelector('.opening', { state: 'detached', timeout: 1500 });
   await page.waitForSelector('.lead-title', { timeout: 15000 });
   assert(/Model Hardware Standard/.test(await page.locator('.lead-title').first().textContent()), 'seed lead missing');
   assert(await page.locator('button', { hasText: 'Update now' }).count() > 0, 'no update button');
@@ -178,6 +181,9 @@ await t('without FireCrawl the update still completes, checked by search only', 
   const errs = []; p2.on('pageerror', (e) => errs.push(e.message));
   await p2.addInitScript(makeMock('disconnected'));
   await p2.goto('http://127.0.0.1:8911/index.html');
+  // Let the opening play through on a phone while the artifact database loads beneath it.
+  await p2.waitForSelector('.opening[data-shot="5"]', { timeout: 8000 });
+  await p2.waitForSelector('.opening', { state: 'detached', timeout: 12000 });
   await p2.waitForSelector('.lead-title', { timeout: 15000 });
   await p2.locator('button', { hasText: 'Update now' }).first().click();
   await p2.waitForFunction(() => window.__store.get('state/run')?.status && window.__store.get('state/run').status !== 'running', null, { timeout: 30000 });
