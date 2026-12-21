@@ -1,7 +1,8 @@
 /* ============================================================
    RELAY — design tokens
-   Oxide #93321A · Ember #E46A43 · Charcoal #101010 · Ivory #F1EFE9
-   (Oxide replaced the brighter vermilion #EF390F: calmer for reading.)
+   Charcoal #101010 · Graphite #2A2B2D · Ivory #F1EFE9 · Ember #E46A43
+   Large surfaces are charcoal, graphite or ivory. Orange is a small accent only:
+   the owner found orange backgrounds (vermilion, then oxide) too heavy to read on.
    ============================================================ */
 @font-face {
   font-family: 'Archivo RELAY';
@@ -25,13 +26,16 @@
 }
 
 :root {
-  /* Oxide: large accent surfaces, always with ivory text (6.7:1).
-     Ember: accent text and lines on charcoal (5.8:1). */
+  /* Oxide: small filled controls only, always with ivory text (6.7:1).
+     Ember: accent text and lines on charcoal (5.8:1); lines and dots on graphite.
+     Ember soft: accent text on graphite (5.2:1). Graphite: the Topics volume and
+     the masthead, with ivory text (12.3:1). */
   --oxide: #93321a;
   --ember: #e46a43;
+  --ember-soft: #ee7d58;
   --charcoal: #101010;
   --ivory: #f1efe9;
-  --graphite: #2b2a27;
+  --graphite: #2a2b2d;
   --ash: #8e8b84;
   --stone: #5e5b55;
 
@@ -64,10 +68,10 @@
   text-size-adjust: 100%;
 }
 
-/* Volume themes: Today = charcoal, Topics = oxide, Saved = ivory.
+/* Volume themes: Today = charcoal, Topics = graphite, Saved = ivory.
    --warn: warning text; --accent-bg / --on-accent: filled accent controls. */
 .theme-today { --bg: var(--charcoal); --fg: var(--ivory); --muted: var(--ash); --rule: #3a3936; --rule-strong: var(--ivory); --accent: var(--ember); --warn: var(--ember); --accent-bg: var(--oxide); --on-accent: var(--ivory); --chip-bg: #1d1c1a; --focus: var(--ember); }
-.theme-topics { --bg: var(--oxide); --fg: var(--ivory); --muted: #e6d3ca; --rule: rgba(241,239,233,0.32); --rule-strong: var(--ivory); --accent: var(--ivory); --warn: var(--ivory); --accent-bg: var(--ivory); --on-accent: var(--oxide); --chip-bg: rgba(241,239,233,0.10); --focus: var(--ivory); }
+.theme-topics { --bg: var(--graphite); --fg: var(--ivory); --muted: #b0aea8; --rule: rgba(241,239,233,0.2); --rule-strong: var(--ivory); --accent: var(--ember); --warn: var(--ember-soft); --accent-bg: var(--ivory); --on-accent: var(--charcoal); --chip-bg: rgba(241,239,233,0.08); --focus: var(--ember-soft); }
 .theme-saved { --bg: var(--ivory); --fg: var(--charcoal); --muted: var(--stone); --rule: #cfcbc2; --rule-strong: var(--charcoal); --accent: var(--oxide); --warn: var(--oxide); --accent-bg: var(--oxide); --on-accent: var(--ivory); --chip-bg: #e6e3dc; --focus: var(--charcoal); }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -193,14 +197,13 @@ img { max-width: 100%; display: block; }
 .icon-btn:active { transform: scale(0.94); }
 .icon-btn .badge { position: absolute; transform: translate(10px, -10px); min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--ember); color: var(--charcoal); font: 600 10px/16px var(--font-mono); }
 .theme-saved .icon-btn .badge { background: var(--oxide); color: var(--ivory); }
-.theme-topics .icon-btn .badge { background: var(--ivory); color: var(--oxide); }
 
 /* ============================================================
    Cover (Today)
    ============================================================ */
 .cover { container-type: inline-size; }
 .masthead {
-  position: relative; background: var(--oxide); color: var(--ivory);
+  position: relative; background: var(--graphite); color: var(--ivory);
   margin: 0 calc(-1 * clamp(20px, 3.2vw, 44px)); padding: 14px clamp(20px, 3.2vw, 44px) 12px;
   overflow: hidden;
 }
@@ -208,7 +211,6 @@ img { max-width: 100%; display: block; }
 .masthead-word { pointer-events: none; }
 .masthead-tools { display: flex; margin-right: 14px; }
 .masthead-tools .icon-btn { color: var(--ivory); }
-.masthead-tools .badge { background: var(--ivory) !important; color: var(--oxide) !important; }
 .masthead-tag { padding: 0 22px; }
 @container (max-width: 520px) { .masthead-kicker { display: none; } }
 .masthead-word {
@@ -222,6 +224,7 @@ img { max-width: 100%; display: block; }
 .masthead-tag p { margin: 0; max-width: 46ch; }
 .arrow { width: 18px; height: 18px; flex: none; }
 .corner { position: absolute; width: 20px; height: 20px; }
+.masthead .corner { color: var(--ember); }
 .corner.tl { left: 10px; top: 10px; } .corner.tr { right: 10px; top: 10px; transform: rotate(90deg); }
 .corner.bl { left: 10px; bottom: 10px; transform: rotate(-90deg); } .corner.br { right: 10px; bottom: 10px; transform: rotate(180deg); }
 
@@ -254,6 +257,9 @@ img { max-width: 100%; display: block; }
 
 .terrain { position: relative; height: clamp(160px, 26cqi, 300px); margin: 18px calc(-1 * clamp(20px, 3.2vw, 44px)) 0; overflow: hidden; background: #0b0b0b; }
 .terrain canvas, .terrain .terrain-fallback { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* WebGL decoration fades in once it has started (after the opening). */
+.globe-wrap canvas, .terrain canvas { opacity: 0; transition: opacity 700ms var(--ease-out); }
+.globe-wrap canvas[data-ready], .terrain canvas[data-ready] { opacity: 1; }
 .terrain-caption { position: absolute; left: clamp(20px, 3.2vw, 44px); bottom: 10px; color: var(--ivory); background: var(--charcoal); padding: 3px 7px; }
 
 .lead { padding: 22px 0 8px; border-bottom: 1px solid var(--rule-strong); }
@@ -339,7 +345,7 @@ img { max-width: 100%; display: block; }
 .link-btn { background: none; border: 0; padding: 0; min-height: 44px; text-decoration: underline; text-underline-offset: 0.18em; color: inherit; }
 
 /* ============================================================
-   Topics (oxide volume)
+   Topics (graphite volume)
    ============================================================ */
 .topics-intro { display: flex; justify-content: space-between; align-items: end; gap: 16px; padding: 18px 0 10px; border-bottom: 1px solid var(--rule-strong); }
 .big-figure { font-weight: 800; font-stretch: 125%; font-size: clamp(5rem, 15vw, 9.5rem); line-height: 0.8; letter-spacing: -0.04em; }
@@ -416,7 +422,6 @@ img { max-width: 100%; display: block; }
 .orb:active { transform: scale(0.94); }
 .orb[data-busy='true'] svg { animation: orb-spin 2.4s linear infinite; }
 @keyframes orb-spin { to { transform: rotate(360deg); } }
-body[data-volume='topics'] .orb { background: var(--charcoal); color: var(--ivory); box-shadow: 0 10px 24px -8px rgba(0,0,0,0.7), inset 0 0 0 1.5px var(--ivory); }
 .orb-dot { position: absolute; top: 4px; right: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--ivory); border: 2px solid var(--charcoal); }
 
 .assistant {
@@ -550,7 +555,7 @@ dialog.sheet::backdrop { background: rgba(0,0,0,0.6); }
 .research-log { margin: 0; padding-left: 18px; }
 
 /* ============================================================
-   Opening sequence (cover): five quick-cut shots, then RELAY
+   Opening sequence (cover): a quick-cut shot per volume, then RELAY
    ============================================================ */
 .opening { position: fixed; inset: 0; z-index: 300; color: var(--ivory); touch-action: manipulation; -webkit-user-select: none; user-select: none; }
 .opening-bg { position: absolute; inset: 0; background: var(--charcoal); }
@@ -567,7 +572,24 @@ dialog.sheet::backdrop { background: rgba(0,0,0,0.6); }
 .opening-brand { position: absolute; left: 28px; top: 2px; font-weight: 700; letter-spacing: 0.08em; }
 .opening-meta { position: absolute; right: 28px; top: 2px; white-space: nowrap; }
 .opening-count { color: var(--ember); font-weight: 700; margin-right: 10px; }
-.opening-label { position: absolute; left: 28px; bottom: 2px; max-width: calc(100% - 150px); }
+.opening-label { position: absolute; left: 28px; bottom: 2px; max-width: calc(100% - 120px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* A title card for each cut: the volume number in ember outline, the name in ivory. */
+.opening-title {
+  position: absolute; left: 28px; bottom: 26px; max-width: calc(100% - 128px);
+  display: flex; align-items: baseline; gap: 0.16em; white-space: nowrap; overflow: hidden;
+  font-family: var(--font-display); font-weight: 900;
+  font-size: clamp(2.4rem, 10vw, 7.25rem); line-height: 0.84; letter-spacing: -0.005em;
+  contain: layout paint; will-change: transform;
+}
+.opening-vol { color: transparent; -webkit-text-stroke: 1.5px var(--ember); }
+.opening-vol:empty { display: none; }
+.opening-name { color: var(--ivory); }
+/* Narrow screens: the title card sits above the Skip button and gets the full width. */
+@media (max-width: 600px) {
+  .opening-title { bottom: 64px; max-width: calc(100% - 36px); font-size: clamp(2.2rem, 9.6vw, 3.4rem); }
+  .opening-label { bottom: 42px; }
+}
+.opening:not([data-phase='shots']) :is(.opening-title, .opening-label, .opening-count) { visibility: hidden; }
 .opening-word {
   position: absolute; left: clamp(20px, 6vw, 64px); right: clamp(20px, 6vw, 64px); top: 50%; transform: translateY(-62%);
   font-family: var(--font-display); font-weight: 900; text-transform: uppercase;

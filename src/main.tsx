@@ -16,6 +16,7 @@ import { Archive, EditionView, Inbox, Login, Recap, Saved, Search, Since, Unconf
 import { Settings } from './ui/Settings.tsx';
 import { Assistant, openAssistant } from './ui/Assistant.tsx';
 import { Opening } from './ui/Opening.tsx';
+import { claimOpening, holdContent } from './app/opening.ts';
 
 gsap.registerPlugin(ScrollTrigger);
 ScrollTrigger.config({ ignoreMobileResize: true });
@@ -45,7 +46,8 @@ function App() {
     if (route.value.params.thread !== undefined && route.value.name === 'today' && location.hash.startsWith('#/ask')) openAssistant();
   }, []);
   // The opening stays at the same place in the tree while the app loads beneath it.
-  const body = m === 'loading' ? <div class="theme-today" style={{ minHeight: '100dvh' }} aria-busy="true" />
+  // While its shots play the pages wait, so nothing else competes for frames.
+  const body = m === 'loading' || holdContent.value ? <div class="theme-today" style={{ minHeight: '100dvh' }} aria-busy="true" />
     : m === 'signed-out' ? <Login />
     : m === 'unconfigured' ? <Unconfigured />
     : <><Shell><Page /></Shell><Assistant /></>;
@@ -54,6 +56,7 @@ function App() {
 
 async function start() {
   const root = document.getElementById('app')!;
+  claimOpening();
   render(<App />, root);
   await api.boot();
   if (api.mode.value === 'live' || api.mode.value === 'preview' || api.mode.value === 'offline' || api.mode.value === 'hosted') {

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { reducedMotion } from '../app/store.ts';
+import { openingActive } from '../app/opening.ts';
 
 let glOk: boolean | null = null;
 function canWebGL(): boolean {
@@ -31,7 +32,10 @@ export function Globe({ nodes, failing, onTap, label }: { nodes: string[]; faili
   const tapRef = useRef(onTap);
   tapRef.current = onTap;
 
+  // WebGL starts only once the opening has gone, so it never costs the opening frames.
+  const waiting = openingActive.value;
   useEffect(() => {
+    if (waiting) return;
     if (!canWebGL()) { setFallback(true); return; }
     let cancelled = false;
     import('../three/globe.ts').then(({ mountGlobe }) => {
@@ -39,11 +43,12 @@ export function Globe({ nodes, failing, onTap, label }: { nodes: string[]; faili
       try {
         handle.current = mountGlobe(ref.current, { reducedMotion: reducedMotion.value, onTap: () => tapRef.current() });
         handle.current.setNodes(nodes, new Set(failing));
+        ref.current.dataset.ready = '1';
         ref.current.addEventListener('webglcontextlost', () => setFallback(true), { once: true });
       } catch { setFallback(true); }
     }).catch(() => setFallback(true));
     return () => { cancelled = true; handle.current?.dispose(); handle.current = null; };
-  }, [reducedMotion.value]);
+  }, [reducedMotion.value, waiting]);
 
   useEffect(() => { handle.current?.setNodes(nodes, new Set(failing)); }, [nodes.join(','), failing.join(',')]);
 
@@ -79,7 +84,9 @@ function TerrainFallback() {
 export function Terrain({ seed, caption }: { seed: string; caption: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [fallback, setFallback] = useState(false);
+  const waiting = openingActive.value;
   useEffect(() => {
+    if (waiting) return;
     if (!canWebGL()) { setFallback(true); return; }
     let h: { dispose(): void } | null = null;
     let cancelled = false;
@@ -87,11 +94,11 @@ export function Terrain({ seed, caption }: { seed: string; caption: string }) {
     const id = (window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 200)))(() => {
       import('../three/terrain.ts').then(({ mountTerrain }) => {
         if (cancelled || !ref.current) return;
-        try { h = mountTerrain(ref.current, seed); } catch { setFallback(true); }
+        try { h = mountTerrain(ref.current, seed); ref.current.dataset.ready = '1'; } catch { setFallback(true); }
       }).catch(() => setFallback(true));
     });
     return () => { cancelled = true; (window.cancelIdleCallback ?? clearTimeout)(id as number); h?.dispose(); };
-  }, [seed]);
+  }, [seed, waiting]);
   return (
     <div class="terrain" role="img" aria-label="Procedurally generated monochrome landscape for this issue">
       {fallback ? <TerrainFallback /> : <canvas ref={ref} aria-hidden="true" />}

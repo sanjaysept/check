@@ -209,28 +209,38 @@ await t('touch targets are at least 44 px (buttons, tabs, chips, nav, rows)', as
 await t('palette contrast meets WCAG AA for text pairs used', async () => {
   const lum = (hex) => { const c = hex.match(/\w\w/g).map((x) => parseInt(x, 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
   const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
-  const pairs = [['f1efe9', '101010', 4.5, 'ivory on charcoal'], ['8e8b84', '101010', 4.5, 'ash on charcoal'], ['f1efe9', '93321a', 4.5, 'ivory on oxide'],
-    ['e6d3ca', '93321a', 4.5, 'muted on oxide'], ['e46a43', '101010', 4.5, 'ember on charcoal'], ['101010', 'e46a43', 4.5, 'charcoal on ember (badges)'],
+  const pairs = [['f1efe9', '101010', 4.5, 'ivory on charcoal'], ['8e8b84', '101010', 4.5, 'ash on charcoal'], ['f1efe9', '2a2b2d', 4.5, 'ivory on graphite'],
+    ['b0aea8', '2a2b2d', 4.5, 'muted on graphite'], ['ee7d58', '2a2b2d', 4.5, 'ember soft on graphite'], ['e46a43', '2a2b2d', 3, 'ember marks on graphite'],
+    ['e46a43', '101010', 4.5, 'ember on charcoal'], ['101010', 'e46a43', 4.5, 'charcoal on ember (badges)'], ['f1efe9', '93321a', 4.5, 'ivory on oxide (small buttons)'],
     ['93321a', 'f1efe9', 4.5, 'oxide on ivory'], ['101010', 'f1efe9', 4.5, 'charcoal on ivory'], ['5e5b55', 'f1efe9', 4.5, 'stone on ivory']];
   const fails = pairs.filter(([a, b, min]) => ratio(a, b) < min).map(([a, b, , n]) => `${n} ${ratio(a, b).toFixed(2)}`);
   assert.deepEqual(fails, []);
 });
 
-await t('opening: five shots, then RELAY lands on the masthead and the sequence removes itself', async () => {
+await t('opening: a shot per volume, then RELAY lands on the masthead and the sequence removes itself', async () => {
   const { ctx, page, errors } = await open(820, 1180, { opening: true });
   await page.goto(`${base}/#/today`);
   await page.waitForSelector('.opening', { timeout: 5000 });
-  const seen = new Set();
-  const until = Date.now() + 12000;
+  const seen = new Set(), titles = new Set();
+  let coverDuringShots = false;
+  const until = Date.now() + 20000;
   while (Date.now() < until) {
-    const st = await page.evaluate(() => { const o = document.querySelector('.opening'); return o ? `${o.dataset.phase}:${o.dataset.shot}` : 'gone'; });
-    if (st === 'gone') break;
-    seen.add(st); await page.waitForTimeout(60);
+    const st = await page.evaluate(() => {
+      const o = document.querySelector('.opening');
+      return o ? { s: `${o.dataset.phase}:${o.dataset.shot}`, title: o.querySelector('.opening-name')?.textContent, cover: !!document.querySelector('.cover') } : null;
+    });
+    if (!st) break;
+    seen.add(st.s); if (st.s.startsWith('shots')) { titles.add(st.title); if (st.cover) coverDuringShots = true; }
+    await page.waitForTimeout(40);
   }
-  for (let i = 1; i <= 5; i++) assert.ok(seen.has(`shots:${i}`), `shot ${i} not shown: ${[...seen]}`);
+  for (let i = 1; i <= 15; i++) assert.ok(seen.has(`shots:${i}`), `shot ${i} not shown: ${[...seen]}`);
+  for (const name of ['3D ART', 'GAME DEV', 'LLMs', 'COMFYUI', 'HIGGSFIELD', 'RADAR', 'SOURCES']) assert.ok(titles.has(name), `no title card for ${name}: ${[...titles]}`);
+  assert.ok(!coverDuringShots, 'the cover rendered while the shots played');
   assert.ok([...seen].some((x) => x.startsWith('word')), 'word not shown');
   assert.equal(await page.locator('.opening').count(), 0, 'opening still on screen');
   await ready(page);
+  assert.equal(await page.evaluate(() => getComputedStyle(document.getElementById('masthead-word')).visibility), 'visible', 'masthead word left hidden');
+  assert.equal(await page.evaluate(() => getComputedStyle(document.querySelector('.masthead')).backgroundColor), 'rgb(42, 43, 45)', 'masthead is not graphite');
   await page.reload(); await ready(page);
   assert.equal(await page.locator('.opening').count(), 0, 'played twice in one session');
   assert.deepEqual(errors, []);
@@ -253,6 +263,9 @@ await t('reduced motion: no opening or page-open animation, content still reacha
   assert.equal(await page.locator('.opening').count(), 0, 'opening shown with reduced motion');
   await page.goto(`${base}/#/topics`); await page.waitForSelector('.cat-row');
   assert.equal(await page.locator('.page-enter').count(), 0);
+  // Reduced motion still runs a 0.01 ms colour transition: wait for it to settle.
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('.cat-row').closest('.theme-topics')).backgroundColor === 'rgb(42, 43, 45)', null, { timeout: 2000 })
+    .catch(() => { throw new Error('Topics volume is not dark grey'); });
   assert.equal(await page.locator('.cat-row').count(), 14);
   await ctx.close();
 });

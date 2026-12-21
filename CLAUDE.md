@@ -96,13 +96,21 @@ Keep the smoke test separate from the app. Never import from `tests/` in `src/`.
 
 ## Design rules
 
-- Palette (owner changed it from the brighter vermilion `#EF390F`, too intense to read):
-  oxide `#93321A` for accent surfaces, always with ivory text; ember `#E46A43` for accent
-  text and lines on charcoal; charcoal `#101010`; ivory `#F1EFE9`.
-- Volumes: Today is charcoal, Topics oxide, Saved ivory.
-- Opening sequence (`src/ui/Opening.tsx`): five quick-cut shots drawn on a 2D canvas,
-  then RELAY lands on the masthead. Once per session, skippable by any tap or Escape,
-  off in Settings, never with reduced motion. Hard cuts only: no bright flashes.
+- Palette. The owner rejected orange backgrounds twice (vermilion `#EF390F`, then oxide
+  `#93321A`), so large surfaces are never orange:
+  - charcoal `#101010`, graphite `#2A2B2D` (dark grey) and ivory `#F1EFE9` for surfaces;
+  - ember `#E46A43` for accent text and lines on charcoal, and for marks on graphite;
+  - ember soft `#EE7D58` for accent text on graphite;
+  - oxide `#93321A` only for small filled controls (buttons, the assistant orb), with ivory text.
+- Volumes: Today is charcoal, Topics graphite, Saved ivory. The masthead is graphite.
+- Opening sequence (`src/ui/Opening.tsx`): one quick-cut shot per volume (14) and a
+  sources shot, drawn on a 2D canvas, with a title card per cut; then RELAY lands on the
+  masthead letter by letter. About 9 s. Once per session, skippable by any tap or Escape,
+  off in Settings, never with reduced motion.
+  - Hard cuts with a short punch-in. No bright flashes: dark frames with thin lines, and no
+    shot under 0.36 s.
+  - Keep it smooth: the pages and WebGL wait until the shots end, geometry is built once,
+    strokes are batched, the canvas is capped at 1.5x and drops to 1x on slow devices.
 - Self-hosted Archivo, Big Shoulders Display and JetBrains Mono.
 - No grain on body text. No reference images in the UI. No rounded dashboard cards,
   purple gradients or glassmorphism.
