@@ -26,7 +26,7 @@ export function ResearchBar({ always = false }: { always?: boolean }) {
   return (
     <div class="banner research-bar">
       {needed
-        ? <><strong>{ed?.origin === 'seed' ? 'This is the hand-checked sample issue, not today’s news.' : 'Today’s issue has not been updated yet.'}</strong> Update now: Claude ({hosted.UPDATE_MODEL}, {hosted.UPDATE_EFFORT} effort) searches all fourteen volumes live, then {hosted.pageBudget() > 0 ? `FireCrawl opens up to ${hosted.pageBudget()} source pages to check the claims` : 'sources are checked by search only (FireCrawl is off)'}. It runs on your existing plan.</>
+        ? <><strong>{ed?.origin === 'seed' ? 'This is the hand-checked sample issue, not today’s news.' : 'Today’s issue has not been updated yet.'}</strong> Update now: Claude ({hosted.UPDATE_MODEL}, {hosted.UPDATE_EFFORT} effort) searches all fourteen volumes live over the last {hosted.WINDOW_DAYS} days, then {hosted.pageBudget() > 0 ? `FireCrawl opens up to ${hosted.pageBudget()} source pages to check the claims` : 'sources are checked by search only (FireCrawl is off)'}. It runs on your existing plan.</>
         : <><strong>Today’s issue is up to date as of the last update.</strong> Update again to add anything published since.</>}
       {run && !run.finishedAt && run.status === 'running' && !p.running && <> A previous run stopped when the page closed {relTime(run.startedAt)}.</>}
       {run?.finishedAt && <> Last run {relTime(run.finishedAt)}: {run.note}</>}

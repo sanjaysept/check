@@ -32,8 +32,8 @@ const makeMock = (fcMode) => `(() => {
   });
   const db = { doc: docRef, collection: (c) => ({ ...query(c), path: c, doc: (id) => docRef(c + '/' + id) }) };
   const sample = async (input, opts = {}) => {
-    window.__calls.push({ model: opts.model, effort: opts.effort, webSearch: opts.webSearch, kind: (typeof input === 'string' ? input : '').includes('fact-check desk') ? 'check' : 'other' });
     const text = typeof input === 'string' ? input : input[input.length - 1].content;
+    window.__calls.push({ model: opts.model, effort: opts.effort, webSearch: opts.webSearch, kind: text.includes('fact-check desk') ? 'check' : text.includes('daily research desk') ? 'research' : 'other', prompt: text });
     await new Promise((r) => setTimeout(r, 60));
     if (text.includes('daily research desk')) {
       const ids = [...text.matchAll(/id "([a-z0-9-]+)"/g)].map((m) => m[1]);
@@ -113,7 +113,11 @@ await t('updating keeps only links the search returned, asks Opus 5.5 at high ef
   assert(press && press.status === 'unverified' && press.dateVerified === false, 'press-only item not downgraded');
   assert(out.doc.edition.scans.length === 14 && out.doc.edition.scans.every((s) => s.state !== 'failed'), 'scans wrong');
   assert(out.doc.edition.leadIds.length === 5, 'leads ' + out.doc.edition.leadIds.length);
-  const research = out.calls.filter((c) => c.kind !== 'check');
+  const research = out.calls.filter((c) => c.kind === 'research');
+  const since = research[0].prompt.match(/on or after (\d{4}-\d{2}-\d{2}) \(the last (\d+) days\)/);
+  assert(since && Number(since[2]) === 14, 'window is not 14 days: ' + (since && since[0]));
+  assert(!/Model Hardware Standard/.test(research[0].prompt), 'the sample issue hid a story from the update');
+  assert(/Blender, Houdini, Substance/.test(research.map((c) => c.prompt).join('')), 'core tools not named');
   assert(research.length === 7 && research.every((c) => c.model === 'claude-opus-5-5' && c.effort === 'high' && c.webSearch === true), 'update model, effort or search not requested: ' + JSON.stringify(research[0]));
   assert(out.run.status === 'complete', 'run ' + out.run.status);
   await page.waitForFunction(() => /Mock tool 2.0/.test(document.querySelector('.lead-title')?.textContent ?? ''), null, { timeout: 10000 });
@@ -156,6 +160,16 @@ await t('settings shows the hosted connection, not the Worker', async () => {
   await page.waitForSelector('text=Where RELAY runs', { timeout: 5000 });
   await page.waitForTimeout(1200);
   await page.screenshot({ path: 'tests/e2e/artifacts/hosted-settings.png' });
+});
+await t('updating again keeps each volume\'s stories instead of dropping to zero', async () => {
+  const before = await page.evaluate(() => window.__store.get('state/run').startedAt);
+  await page.locator('button', { hasText: 'Update again' }).first().click();
+  await page.waitForFunction((b) => { const r = window.__store.get('state/run'); return r && r.startedAt !== b && r.status !== 'running'; }, before, { timeout: 30000 });
+  const doc = await page.evaluate(() => { const k = [...window.__store.keys()].filter((x) => x.startsWith('editions/')).sort().pop(); return window.__store.get(k); });
+  const art = doc.edition.scans.find((x) => x.id === '3d-art');
+  assert(art.state === 'updates' && art.itemCount >= 2, '3D art after a second update: ' + JSON.stringify(art));
+  const prompt = await page.evaluate(() => window.__calls.filter((c) => c.kind === 'research').pop().prompt);
+  assert(/Already in RELAY[^\n]*vendor\.example\/blog\/3d-art-2-0/.test(prompt), 'stored stories not passed as already covered');
 });
 await t('no script errors', async () => { assert(errors.length === 0, errors.join(' | ')); });
 

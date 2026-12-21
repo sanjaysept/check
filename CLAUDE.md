@@ -14,8 +14,10 @@ replaced the earlier floating-paper portfolio brief (Phase 1 tooling remains).
   the assistant (`src/app/hosted.ts`). "Update now" requests `claude-opus-5-5` at high
   effort with web search, then opens up to the owner's page budget (default 10) of
   source pages with the owner's FireCrawl connector (`firecrawl_scrape` only, only links
-  the search returned) and has Claude check each claim against its page. Updates keep
-  only links the search returned. Build it with `vite build --base ./`, then drop `sw.js`,
+  the search returned) and has Claude check each claim against its page. Every update
+  covers a rolling 14-day window per volume (longer if the last update is older), checks
+  each volume's core tools, and skips only stories already stored as research (never
+  the sample issue). Updates keep only links the search returned. Build it with `vite build --base ./`, then drop `sw.js`,
   `setup.html`, `setup/` and `_headers`. No push, offline or scheduled runs there.
 - **Cloudflare path not deployed.** Deployment and the Claude cloud tasks are the owner's steps in
   `docs/ACTIVATION.md`.

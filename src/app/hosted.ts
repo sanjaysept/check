@@ -248,6 +248,12 @@ Question: ${question}` });
 export interface ResearchProgress { running: boolean; done: number; total: number; current: string; log: string[] }
 export const research = signal<ResearchProgress>({ running: false, done: 0, total: 0, current: '', log: [] });
 
+/** Every update covers a rolling window, so slow volumes (3D art, game dev) still show their latest news. */
+export const WINDOW_DAYS = 14;
+/** If an update has not run for longer than the window, look back to it, up to this far. */
+const MAX_LOOKBACK_DAYS = 30;
+const DAY = 86400_000;
+
 const GROUPS: string[][] = [
   ['3d-art', 'game-dev'], ['llm', 'agents'], ['open-models', 'comfyui'], ['gen-image', 'gen-video'],
   ['ai-video-editing', 'motion-design'], ['higgsfield', 'ai-backend'], ['frontend', 'radar'],
@@ -262,6 +268,9 @@ function extractJson(text: string): unknown {
 }
 
 const sourceKey = (u: string) => { const c = canonicalUrl(u); return c ? c.replace(/^https:\/\//, '') : null; };
+
+/** When a story happened: its publication date, else when RELAY first saw it. */
+const itemTime = (i: Item): number => { const t = Date.parse(i.publishedAt ?? i.firstSeenAt); return Number.isFinite(t) ? t : 0; };
 
 /** Keep only links the search returned. Returns null when nothing verifiable remains. */
 function guard(raw: ResearchItem, returned: Set<string>): ResearchItem | null {
@@ -280,20 +289,22 @@ function researchPrompt(cats: typeof CATEGORIES, since: string, known: string[])
   return `You are RELAY's daily research desk, compiling a private technology briefing for one owner.
 Owner: ${prefs.profile}
 Watchlist keywords: ${prefs.watchlist.join(', ') || 'none'}
-Today (Asia/Kolkata): ${istDate()}. Cover news published since ${since}.
+Today (Asia/Kolkata): ${istDate()}. Cover everything published on or after ${since.slice(0, 10)} (the last ${Math.round((Date.now() - Date.parse(since)) / DAY)} days).
 
 Volumes to cover now:
-${cats.map((c) => `- id "${c.id}": ${c.name}. ${c.scope}`).join('\n')}
+${cats.map((c) => `- id "${c.id}": ${c.name}. Core tools and topics to check every time: ${c.scope}`).join('\n')}
 
-Search the web for the most significant genuinely new releases, updates and research in these volumes. ${UNTRUSTED}
+Research each volume on its own, with several searches per volume: check the official release notes, blogs and GitHub releases of its core tools, then wider news. ${UNTRUSTED}
+List every notable release, update, research result or new tool in the window that matters to this owner, up to 6 per volume. Point releases of core tools (for example a Blender, Houdini, Unreal, Unity, Godot or ComfyUI update) count.
+If a volume truly has nothing in the window, include its single most recent notable release from the last ${MAX_LOOKBACK_DAYS} days, with its real date, and say so in that volume's scan note.
 Rules:
 - Never invent anything: no made-up releases, dates, versions, benchmarks, prices, hardware needs or URLs. Every URL must be a page your search returned.
 - Prefer the vendor's or maintainer's own page (official blog, release notes, GitHub release, model card, docs, paper) and mark it reliability "primary".
 - status: "released" | "preview" | "announced" only with an official source; leaks and unconfirmed reports are "rumor"; otherwise "unverified".
 - dateVerified true only if the publication date appears on the original source.
 - hardware.estimate true for figures you calculated. Fit is for an RTX 5070 Ti with 16 GB VRAM.
-- Skip stories already covered: ${known.slice(0, 60).join(' | ') || 'none'}
-- At most 4 items per volume; fewer is fine. A volume with nothing significant is "quiet", not "failed".
+- Already in RELAY, so leave these out (and do not count them as missing): ${known.slice(0, 80).join(' | ') || 'none'}
+- A volume with nothing to report is "quiet", not "failed"; say what you checked in its note.
 
 Reply with ONLY one JSON object, no prose:
 {"scans":[{"category":"<id>","state":"updates|quiet|partial","note":"<one sentence>"}],
@@ -465,9 +476,14 @@ export async function compileToday(): Promise<void> {
   const total = GROUPS.length + (budget > 0 ? 1 : 0);
   research.value = { running: true, done: 0, total, current: '', log };
   const prevResearch = editions.find((e) => e.edition.origin === 'research' && e.date !== today);
-  const since = prevResearch?.edition.publishedAt ?? new Date(Date.now() - 3 * 86400_000).toISOString();
-  const knownIds = new Set(allItems().map((i) => i.id));
-  const known = allItems().slice(0, 120).map((i) => i.title);
+  // Always look back at least WINDOW_DAYS; further if the last update is older than that.
+  const windowStart = Date.now() - WINDOW_DAYS * DAY;
+  const lastUpdate = prevResearch ? Date.parse(prevResearch.edition.publishedAt) : NaN;
+  const since = new Date(Number.isFinite(lastUpdate) && lastUpdate < windowStart ? Math.max(lastUpdate, Date.now() - MAX_LOOKBACK_DAYS * DAY) : windowStart).toISOString();
+  // Only real research counts as covered: the sample issue never hides a story.
+  const stored = allItems().filter((i) => i.origin === 'research');
+  const knownIds = new Set(stored.map((i) => i.id));
+  const known = stored.filter((i) => itemTime(i) >= Date.parse(since)).slice(0, 80).map((i) => `${i.title} (${i.canonicalUrl})`);
   const existingToday = editions.find((e) => e.date === today && e.edition.origin === 'research');
   const items: Item[] = existingToday ? existingToday.items.map((i) => ({ ...i })) : [];
   const scans = new Map<string, CategoryStatus>((existingToday?.edition.scans ?? []).map((s) => [s.id, s]));
@@ -515,7 +531,10 @@ export async function compileToday(): Promise<void> {
       }
       for (const c of cats) {
         const s = parsed.scans?.find((x) => x.category === c.id);
-        const count = items.filter((i) => i.categories.includes(c.id as Item['categories'][number])).length;
+        // Count the volume's stories in the window, from this update and earlier ones.
+        const inVolume = (i: Item) => i.categories.includes(c.id as Item['categories'][number]) && itemTime(i) >= Date.parse(since);
+        const ids = new Set([...items.filter(inVolume), ...stored.filter(inVolume)].map((i) => i.id));
+        const count = ids.size;
         const state = count > 0 ? 'updates' : s?.state === 'partial' ? 'partial' : 'quiet';
         scans.set(c.id, { id: c.id as CategoryStatus['id'], state, note: (s?.note ?? '').slice(0, 300) || (state === 'quiet' ? 'Searched; nothing significant and new.' : ''), checkedAt, itemCount: count, failedSources: [] });
       }
