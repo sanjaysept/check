@@ -468,14 +468,37 @@ async function checkSources(items: Item[], newIds: Set<string>, budget: number, 
   return sum;
 }
 
-/** Compile (or extend) today's edition. Runs volume pairs in turn, saving after each, then checks sources. */
-export async function compileToday(): Promise<void> {
+/** Volumes in today's research issue that failed or were not reached. */
+export function failedToday(): string[] {
+  const ed = editions.find((e) => e.date === istDate() && e.edition.origin === 'research');
+  return ed ? ed.edition.scans.filter((x) => x.state === 'failed' || x.state === 'not-scanned').map((x) => x.id) : [];
+}
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+/** Errors a retry cannot fix: access refused, or the usage limit reached. */
+const fatal = (e: unknown) => ['not_granted', 'rate_limited'].includes((e as { code?: string })?.code ?? '');
+
+/** Keep the screen awake during an update where the browser allows it (a dimmed iPad drops the connection). */
+async function holdScreen(): Promise<() => void> {
+  try {
+    const lock = await (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen');
+    return () => { void lock?.release().catch(() => {}); };
+  } catch { return () => {}; }
+}
+
+/**
+ * Compile (or extend) today's edition. Runs volume pairs in turn, saving after each, then
+ * checks sources. A pair whose call drops is retried, then each volume alone. With `only`,
+ * just those volumes run, one at a time (Retry failed volumes).
+ */
+export async function compileToday(opts: { only?: string[] } = {}): Promise<void> {
   if (!sample || !db || research.value.running) return;
   const startedAt = new Date().toISOString();
   const today = istDate();
   const log: string[] = [];
   const budget = mcp ? pageBudget() : 0;
-  const total = GROUPS.length + (budget > 0 ? 1 : 0);
+  const groups = opts.only?.length ? opts.only.map((id) => [id]) : GROUPS;
+  const total = groups.length + (budget > 0 ? 1 : 0);
   research.value = { running: true, done: 0, total, current: '', log };
   const prevResearch = editions.find((e) => e.edition.origin === 'research' && e.date !== today);
   // Always look back at least WINDOW_DAYS; further if the last update is older than that.
@@ -506,12 +529,13 @@ export async function compileToday(): Promise<void> {
   }
 
   let stoppedEarly = false;
-  for (const [gi, group] of GROUPS.entries()) {
+  const release = await holdScreen();
+  const scan = async (group: string[], gi: number, attempt: string): Promise<void> => {
     const cats = CATEGORIES.filter((c) => group.includes(c.id));
-    research.value = { running: true, done: gi, total, current: `searching ${cats.map((c) => c.short).join(' and ')}`, log };
+    research.value = { running: true, done: gi, total, current: `searching ${cats.map((c) => c.short).join(' and ')}${attempt}`, log };
     const checkedAt = new Date().toISOString();
-    try {
-      const r = await sample(researchPrompt(cats, since, known), { ...UPDATE_OPTS, webSearch: true });
+    {
+      const r = await sample!(researchPrompt(cats, since, known), { ...UPDATE_OPTS, webSearch: true });
       const applied = r.modelApplied ?? UPDATE_MODEL;
       if (applied !== UPDATE_MODEL && !models.has(applied)) log.push(`Claude ran ${applied}, not ${UPDATE_MODEL}; this is named on the issue.`);
       models.add(applied);
@@ -541,18 +565,43 @@ export async function compileToday(): Promise<void> {
         scans.set(c.id, { id: c.id as CategoryStatus['id'], state, note: (s?.note ?? '').slice(0, 300) || (state === 'quiet' ? 'Searched; nothing significant and new.' : ''), checkedAt, itemCount: count, failedSources: [] });
       }
       log.push(`${cats.map((c) => c.short).join(' and ')}: ${kept} new.`);
-    } catch (e) {
-      for (const c of cats) scans.set(c.id, { id: c.id as CategoryStatus['id'], state: 'failed', note: errorText(e), checkedAt, itemCount: 0, failedSources: [] });
-      log.push(`${cats.map((c) => c.short).join(' and ')}: failed (${errorText(e)}).`);
-      const code = (e as { code?: string })?.code;
-      if (code === 'not_granted' || code === 'rate_limited') { stoppedEarly = true; break; }
+    }
+  };
+  const markFailed = (id: string, e: unknown) => {
+    const c = CATEGORIES.find((x) => x.id === id)!;
+    // Keep the volume's earlier stories in view: a dropped call hides nothing already found.
+    const earlier = new Set([...items, ...stored].filter((i) => i.categories.includes(id as Item['categories'][number]) && itemTime(i) >= Date.parse(since)).map((i) => i.id)).size;
+    scans.set(id, { id: id as CategoryStatus['id'], state: 'failed', note: `The connection to Claude dropped three times (${errorText(e)}).${earlier ? ` Showing ${earlier} ${earlier === 1 ? 'story' : 'stories'} from earlier updates.` : ''} Use Retry failed volumes, with the screen on.`, checkedAt: new Date().toISOString(), itemCount: earlier, failedSources: [] });
+    log.push(`${c.short}: failed after retries (${errorText(e)}).`);
+  };
+  for (const [gi, group] of groups.entries()) {
+    let err: unknown = null;
+    // Two tries for the pair, a short pause between; then each volume alone, also twice.
+    for (const [k, pause] of [[0, 0], [1, 5000]] as const) {
+      if (pause) await wait(pause);
+      try { await scan(group, gi, k ? ' (retrying)' : ''); err = null; break; } catch (e) { err = e; if (fatal(e)) break; }
+    }
+    if (err && !fatal(err)) {
+      for (const id of group) {
+        let e1: unknown = null;
+        for (const pause of group.length > 1 ? [3000, 8000] : [8000]) {
+          await wait(pause);
+          try { await scan([id], gi, ' (retrying alone)'); e1 = null; break; } catch (e) { e1 = e; if (fatal(e)) break; }
+        }
+        if (e1) markFailed(id, e1);
+      }
+    } else if (err) {
+      for (const id of group) markFailed(id, err);
+      stoppedEarly = true;
     }
     await saveEdition(today, items, scans, [...models], rejected, false, checkNote);
+    if (stoppedEarly) break;
   }
+  release();
 
   if (budget > 0 && newIds.size > 0 && !stoppedEarly) {
     const sum = await checkSources(items, newIds, budget, models,
-      (n, t) => { research.value = { running: true, done: GROUPS.length, total, current: `reading sources with FireCrawl (${Math.min(n + 1, t)} of ${t})`, log }; }, log);
+      (n, t) => { research.value = { running: true, done: groups.length, total, current: `reading sources with FireCrawl (${Math.min(n + 1, t)} of ${t})`, log }; }, log);
     if (sum.stopped) log.push(sum.stopped);
     checkNote = sum.read || sum.unreachable
       ? ` FireCrawl opened ${sum.read} source page${sum.read === 1 ? '' : 's'} (about ${sum.credits} credit${sum.credits === 1 ? '' : 's'}): ${sum.confirmed} confirmed, ${sum.corrected} corrected from the page, ${sum.unsupported} not supported by their page and marked Not verified${sum.unreachable ? `, ${sum.unreachable} could not be opened` : ''}.`

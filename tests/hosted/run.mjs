@@ -38,6 +38,10 @@ const makeMock = (fcMode) => `(() => {
     if (text.includes('daily research desk')) {
       const ids = [...text.matchAll(/id "([a-z0-9-]+)"/g)].map((m) => m[1]);
       const first = ids[0];
+      // Simulated dropped connections: always for __dropIds, once for __dropOnce.
+      if (ids.some((id) => (window.__dropIds || []).includes(id))) throw { code: 'transport', message: 'no reply from shell' };
+      const once = ids.find((id) => (window.__dropOnce || []).includes(id));
+      if (once) { window.__dropOnce = window.__dropOnce.filter((x) => x !== once); throw { code: 'transport', message: 'the connection went quiet' }; }
       const items = [
         { title: 'Mock tool 2.0 released for ' + first, canonicalUrl: 'https://vendor.example/blog/' + first + '-2-0?utm_source=x', categories: [first], publishedAt: '2026-12-19T10:00:00+00:00', dateVerified: true, status: 'released',
           whatChanged: 'Version 2.0 adds a node graph.', whyItMatters: 'Speeds up procedural work.', practical: ['Try in a test scene'], tryThis: 'Install it.', hardware: null, pricing: 'free', runsLocally: true,
@@ -194,6 +198,38 @@ await t('without FireCrawl the update still completes, checked by search only', 
   assert(!o.doc.items.some((i) => i.pageCheck), 'page check claimed without FireCrawl');
   assert(errs.length === 0, errs.join(' | '));
   await p2.close();
+});
+
+await t('dropped calls are retried; a volume that keeps failing can be retried alone', async () => {
+  const p3 = await browser.newPage({ viewport: { width: 820, height: 1180 } });
+  const errs = []; p3.on('pageerror', (e) => errs.push(e.message));
+  await p3.addInitScript(makeMock('ok'));
+  await p3.addInitScript(() => { window.__dropOnce = ['llm']; window.__dropIds = ['comfyui']; });
+  await p3.goto('http://127.0.0.1:8911/index.html');
+  await p3.waitForSelector('.opening', { timeout: 5000 }); await p3.locator('.opening-skip').click();
+  await p3.waitForSelector('.lead-title', { timeout: 15000 });
+  await p3.locator('button', { hasText: 'Update now' }).first().click();
+  await p3.waitForFunction(() => window.__store.get('state/run')?.status && window.__store.get('state/run').status !== 'running', null, { timeout: 90000 });
+  const doc = () => p3.evaluate(() => { const k = [...window.__store.keys()].filter((x) => x.startsWith('editions/')).sort().pop(); return window.__store.get(k); });
+  let d = await doc();
+  const st = (id) => d.edition.scans.find((s) => s.id === id);
+  assert(st('llm').state === 'updates' && st('agents').state !== 'failed', 'a single dropped call was not retried: ' + st('llm').state);
+  assert(st('open-models').state === 'updates', 'the pair partner of a failing volume was not retried alone: ' + st('open-models').state);
+  assert(st('comfyui').state === 'failed' && /Retry failed volumes/.test(st('comfyui').note), 'comfyui: ' + JSON.stringify(st('comfyui')));
+  assert(d.edition.status === 'partial', 'status ' + d.edition.status);
+  const retry = p3.locator('button', { hasText: 'Retry failed volumes' }).first();
+  await retry.waitFor({ timeout: 5000 });
+  await p3.evaluate(() => { window.__dropIds = []; window.__calls = []; });
+  await retry.click();
+  await p3.waitForFunction(() => window.__store.get('state/run')?.status && window.__store.get('state/run').status !== 'running' && window.__calls.length > 0, null, { timeout: 60000 });
+  const calls = await p3.evaluate(() => window.__calls.filter((c) => c.kind === 'research').map((c) => [...c.prompt.matchAll(/id "([a-z0-9-]+)"/g)].map((m) => m[1]).join('+')));
+  assert(calls.length === 1 && calls[0] === 'comfyui', 'retry searched more than the failed volume: ' + calls.join(', '));
+  d = await doc();
+  assert(st('comfyui').state === 'updates' && d.edition.status === 'complete', 'after retry: ' + st('comfyui').state + ' ' + d.edition.status);
+  assert(st('llm').state === 'updates', 'retry lost other volumes');
+  await p3.waitForFunction(() => ![...document.querySelectorAll('button')].some((b) => b.textContent.includes('Retry failed volumes')), null, { timeout: 5000 });
+  assert(errs.length === 0, errs.join(' | '));
+  await p3.close();
 });
 
 await browser.close(); server.close();

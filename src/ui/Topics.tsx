@@ -5,6 +5,7 @@ import * as api from '../app/api.ts';
 import { categories, currentCategory, refreshCategories, suggested, totalUnread } from '../app/store.ts';
 import { fmtDate, fmtDay, issueLabel, shortUrl } from '../app/format.ts';
 import { ArticleRows } from './Article.tsx';
+import { ResearchBar } from './Research.tsx';
 import { STATE_SHORT, TopBar } from './Shell.tsx';
 
 export function TopicsIndex() {
@@ -19,8 +20,9 @@ export function TopicsIndex() {
           <span class="big-figure" aria-hidden="true">{totalUnread.value}</span>
           <p style={{ margin: '10px 0 0', fontWeight: 600 }}>unread across the volumes you follow</p>
         </div>
-        <p class="micro" style={{ margin: 0, maxWidth: '24ch', textAlign: 'right' }}>Each volume is scanned every morning at 08:00 IST.</p>
+        <p class="micro" style={{ margin: 0, maxWidth: '24ch', textAlign: 'right' }}>{api.mode.value === 'hosted' ? 'Each volume is scanned when you update the issue.' : 'Each volume is scanned every morning at 08:00 IST.'}</p>
       </div>
+      <ResearchBar />
       <ul class="rows" aria-label="Volumes">
         {sorted.map((c) => {
           const s = byId.get(c.id);
