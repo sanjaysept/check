@@ -19,6 +19,9 @@ export const IconRefresh = (p: P) => <S {...p}><path d="M20 12a8 8 0 1 1-2.3-5.6
 export const IconSend = (p: P) => <S {...p}><path d="M4 12h14M12 5l7 7-7 7" /></S>;
 export const IconStop = (p: P) => <S {...p}><rect x="7" y="7" width="10" height="10" /></S>;
 
+export const IconPause = (p: P) => <S {...p}><path d="M8 6v12M16 6v12" stroke-width="3" /></S>;
+export const IconPlay = (p: P) => <S {...p}><path d="M8 5.5 18 12 8 18.5z" fill="currentColor" /></S>;
+
 /** Assistant symbol: an eight-point relay burst. */
 export const Burst = (p: P) => (
   <svg viewBox="0 0 32 32" aria-hidden="true" {...p}>

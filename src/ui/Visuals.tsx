@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { reducedMotion } from '../app/store.ts';
 import { openingActive } from '../app/opening.ts';
+import type { TerrainHandle } from '../three/terrain.ts';
 
 let glOk: boolean | null = null;
-function canWebGL(): boolean {
+export function canWebGL(): boolean {
   if (glOk === null) {
     try { glOk = !!document.createElement('canvas').getContext('webgl2'); } catch { glOk = false; }
   }
@@ -11,7 +11,7 @@ function canWebGL(): boolean {
 }
 
 /** Static SVG globe used when WebGL is unavailable or the context is lost. */
-function GlobeFallback() {
+export function GlobeFallback() {
   const lats = [-60, -30, 0, 30, 60];
   return (
     <svg viewBox="-110 -110 220 220" class="globe-fallback" aria-hidden="true">
@@ -22,43 +22,6 @@ function GlobeFallback() {
       </g>
       <g fill="none" stroke="#f1efe9" stroke-opacity=".35" stroke-dasharray="6 4"><ellipse rx="128" ry="40" transform="rotate(-18)" /></g>
     </svg>
-  );
-}
-
-export function Globe({ nodes, failing, onTap, label }: { nodes: string[]; failing: string[]; onTap: () => void; label: string }) {
-  const ref = useRef<HTMLCanvasElement>(null);
-  const handle = useRef<{ dispose(): void; setNodes(ids: string[], f: Set<string>): void } | null>(null);
-  const [fallback, setFallback] = useState(false);
-  const tapRef = useRef(onTap);
-  tapRef.current = onTap;
-
-  // WebGL starts only once the opening has gone, so it never costs the opening frames.
-  const waiting = openingActive.value;
-  useEffect(() => {
-    if (waiting) return;
-    if (!canWebGL()) { setFallback(true); return; }
-    let cancelled = false;
-    import('../three/globe.ts').then(({ mountGlobe }) => {
-      if (cancelled || !ref.current) return;
-      try {
-        handle.current = mountGlobe(ref.current, { reducedMotion: reducedMotion.value, onTap: () => tapRef.current() });
-        handle.current.setNodes(nodes, new Set(failing));
-        ref.current.dataset.ready = '1';
-        ref.current.addEventListener('webglcontextlost', () => setFallback(true), { once: true });
-      } catch { setFallback(true); }
-    }).catch(() => setFallback(true));
-    return () => { cancelled = true; handle.current?.dispose(); handle.current = null; };
-  }, [reducedMotion.value, waiting]);
-
-  useEffect(() => { handle.current?.setNodes(nodes, new Set(failing)); }, [nodes.join(','), failing.join(',')]);
-
-  return (
-    <div class="globe-wrap">
-      {fallback ? <GlobeFallback /> : <canvas ref={ref} style={{ touchAction: 'pan-y' }} aria-hidden="true" />}
-      {/* Accessible control layered over the canvas; the canvas itself handles drag. */}
-      <button class="globe-btn sr-only" onClick={onTap}>{label}</button>
-      {fallback && <button class="globe-btn" onClick={onTap} aria-label={label} />}
-    </div>
   );
 }
 
@@ -84,25 +47,26 @@ function TerrainFallback() {
 export function Terrain({ seed, caption }: { seed: string; caption: string }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [fallback, setFallback] = useState(false);
+  const [live, setLive] = useState(false);
   const waiting = openingActive.value;
   useEffect(() => {
     if (waiting) return;
     if (!canWebGL()) { setFallback(true); return; }
-    let h: { dispose(): void } | null = null;
+    let h: TerrainHandle | null = null;
     let cancelled = false;
     // Defer until the cover text has painted.
     const id = (window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 200)))(() => {
       import('../three/terrain.ts').then(({ mountTerrain }) => {
         if (cancelled || !ref.current) return;
-        try { h = mountTerrain(ref.current, seed); ref.current.dataset.ready = '1'; } catch { setFallback(true); }
+        try { h = mountTerrain(ref.current, seed); setLive(true); ref.current.dataset.ready = '1'; } catch { setFallback(true); }
       }).catch(() => setFallback(true));
     });
     return () => { cancelled = true; (window.cancelIdleCallback ?? clearTimeout)(id as number); h?.dispose(); };
   }, [seed, waiting]);
   return (
-    <div class="terrain" role="img" aria-label="Procedurally generated monochrome landscape for this issue">
-      {fallback ? <TerrainFallback /> : <canvas ref={ref} aria-hidden="true" />}
-      <span class="terrain-caption micro">{caption}</span>
+    <div class="terrain" role="img" aria-label="Procedurally generated monochrome landscape for this issue" data-noswipe>
+      {fallback ? <TerrainFallback /> : <canvas ref={ref} style={{ touchAction: 'pan-y' }} aria-hidden="true" />}
+      <span class="terrain-caption micro">{caption}{live ? '. Drag to move the light.' : ''}</span>
     </div>
   );
 }

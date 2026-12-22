@@ -5,7 +5,7 @@ import * as api from '../app/api.ts';
 import { categories, currentCategory, refreshCategories, suggested, totalUnread } from '../app/store.ts';
 import { fmtDate, fmtDay, issueLabel, shortUrl } from '../app/format.ts';
 import { ArticleRows } from './Article.tsx';
-import { ResearchBar } from './Research.tsx';
+import { ResearchBar, VolumeScan, volumeStep } from './Research.tsx';
 import { STATE_SHORT, TopBar } from './Shell.tsx';
 
 export function TopicsIndex() {
@@ -27,6 +27,7 @@ export function TopicsIndex() {
         {sorted.map((c) => {
           const s = byId.get(c.id);
           const state = s?.status.state ?? 'not-scanned';
+          const live = volumeStep(c.id);
           return (
             <li class="cat-row">
               <a href={`#/topics/${c.id}`}>
@@ -34,7 +35,7 @@ export function TopicsIndex() {
                 <span class="cat-name">{c.name}{s?.favorite ? <span class="sr-only">, favourite</span> : null}</span>
                 <span class={`cat-count ${!s?.unread ? 'zero' : ''}`}>{s?.unread ?? 0}<span class="sr-only"> unread</span></span>
                 <span class="cat-state">
-                  <span>{STATE_SHORT[state]}</span>
+                  {live ? <span class={`live ${live.step}`}>{live.text}</span> : <span class={state === 'failed' ? 'cat-failed' : undefined}>{STATE_SHORT[state]}</span>}
                   {s && !s.followed && <span>Not followed</span>}
                   {s?.favorite && <span>Favourite</span>}
                   <span>{s?.total ?? 0} in archive</span>
@@ -81,12 +82,13 @@ export function CategoryPage({ id }: { id: string }) {
   const [archive, setArchive] = useState<Awaited<ReturnType<typeof api.getArchive>>['archive'] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const summary = categories.value.find((c) => c.id === id);
+  const st = summary?.status;
 
   useEffect(() => { currentCategory.value = id; return () => { currentCategory.value = null; }; }, [id]);
   useEffect(() => {
     setItems(null); setErr(null);
     api.getItems({ category: id, ...filters, limit: 60 }).then(setItems).catch((e) => setErr(e.message));
-  }, [id, filters]);
+  }, [id, filters, st?.checkedAt]);
   useEffect(() => { if (tab === 'archive' && !archive) api.getArchive(id).then((r) => setArchive(r.archive)).catch((e) => setErr(e.message)); }, [tab, id]);
 
   if (!cat) return <><TopBar title="Topics" back="#/topics" /><div class="empty"><h3>That volume does not exist.</h3><p><a href="#/topics">Back to all topics</a></p></div></>;
@@ -96,7 +98,6 @@ export function CategoryPage({ id }: { id: string }) {
   };
   const verified = (items ?? []).filter((i) => i.status !== 'rumor');
   const rumors = (items ?? []).filter((i) => i.status === 'rumor');
-  const st = summary?.status;
 
   return (
     <>
@@ -114,6 +115,7 @@ export function CategoryPage({ id }: { id: string }) {
         <div class="actions">
           <button class="btn" aria-pressed={summary?.followed ?? true} onClick={() => setPref({ followed: !(summary?.followed ?? true) })}>{summary?.followed ?? true ? 'Following' : 'Follow'}</button>
           <button class="btn" aria-pressed={summary?.favorite ?? false} onClick={() => setPref({ favorite: !(summary?.favorite ?? false) })}>{summary?.favorite ? 'Favourite' : 'Add to favourites'}</button>
+          <VolumeScan id={id} />
         </div>
       </header>
       <div class="tabs" role="tablist" aria-label="View">

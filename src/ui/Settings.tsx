@@ -198,7 +198,7 @@ function HostedSettings() {
       <section class="settings-group">
         <h2>Updates</h2>
         <dl class="kv">
-          <dt>How it runs</dt><dd>Tap “Update now”. Claude searches all fourteen volumes live in seven passes, covering the last {hosted.WINDOW_DAYS} days and checking each volume’s core tools, and saves after each pass. Stories already in RELAY are not repeated. Then FireCrawl opens the most important source pages and Claude checks every claim against the page it cites.</dd>
+          <dt>How it runs</dt><dd>Tap “Update now”. Claude searches the fourteen volumes live, two passes at a time, over the last {hosted.WINDOW_DAYS} days, and saves after each pass. Volumes that failed last time go first, and a pass that drops is tried again. Claude then looks for official sources for stories that only have second-hand ones. Last, FireCrawl opens the most important source pages and Claude checks each claim against its page.</dd>
           <dt>FireCrawl</dt><dd>{FIRECRAWL_TEXT[hosted.firecrawl.value]}</dd>
           <dt>Pages per update</dt>
           <dd>

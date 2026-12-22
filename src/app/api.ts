@@ -117,10 +117,9 @@ export async function getLatest(): Promise<Latest> {
   if (mode.value === 'hosted') {
     const doc = hosted.latestEdition();
     const st = hosted.itemState();
-    const run = hosted.lastRun.value;
     const leads = doc ? doc.edition.leadIds.map((id) => doc.items.find((i) => i.id === id)).filter((i): i is Item => !!i).map((i) => ({ ...i, read: false, saved: false, readLater: false, ...(st[i.id] ?? {}) })) : [];
     return {
-      edition: doc?.edition ?? null, leads, todayStatus: run?.status === 'running' ? 'running' : doc?.edition.status ?? 'none',
+      edition: doc?.edition ?? null, leads, todayStatus: hosted.research.value.running ? 'running' : doc?.edition.status ?? 'none',
       lastSuccessfulRun: doc ? { kind: doc.edition.origin === 'research' ? 'routine' : 'seed', finished_at: doc.edition.publishedAt } : null,
     };
   }

@@ -5,6 +5,7 @@ import { VOLUMES, go, goBack, route, volumeHref, type Volume } from '../app/rout
 import { categories, latest, reducedMotion, savedCount, totalUnread, unreadInbox } from '../app/store.ts';
 import * as api from '../app/api.ts';
 import { pad2, relTime } from '../app/format.ts';
+import { volumeStep } from './Research.tsx';
 import { DotMark, IconBack, IconBell, IconSearch, IconSettings } from './icons.tsx';
 
 const TITLES: Record<Volume, string> = { today: 'Today', topics: 'Topics', saved: 'Saved' };
@@ -59,13 +60,14 @@ function Index() {
   const item = (c: (typeof CATEGORIES)[number]) => {
     const s = byId.get(c.id as never);
     const state = s?.status.state;
+    const live = volumeStep(c.id);
     return (
       <li>
         <a href={`#/topics/${c.id}`}>
           <span class="index-num">{c.num}</span>
           <span class="index-name">{c.short}</span>
           <span class={`index-count ${!s?.unread ? 'zero' : ''}`}>{s?.unread ?? 0}<span class="sr-only"> unread</span></span>
-          {state && state !== 'updates' && <span class={`index-state ${state === 'failed' ? 'failed' : ''}`}>{STATE_SHORT[state]}</span>}
+          {live ? <span class={`index-state live ${live.step}`}>{live.text}</span> : state && state !== 'updates' && <span class={`index-state ${state === 'failed' ? 'failed' : ''}`}>{STATE_SHORT[state]}</span>}
         </a>
       </li>
     );
@@ -123,7 +125,7 @@ function useVolumeSwipe(el: { current: HTMLElement | null }, current: Volume) {
     const down = (e: PointerEvent) => {
       if (e.pointerType !== 'touch') return;
       const t = e.target as HTMLElement;
-      if (t.closest('.filters, .globe-wrap, input, textarea, .tabs, [data-noswipe]')) return;
+      if (t.closest('.filters, input, textarea, .tabs, [data-noswipe]')) return;
       active = true; sx = e.clientX; sy = e.clientY; st = performance.now();
     };
     const up = (e: PointerEvent) => {

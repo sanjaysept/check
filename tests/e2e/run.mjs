@@ -1,5 +1,6 @@
 // RELAY end-to-end checks in headless Chromium against a running Worker with the seed edition.
-//   npm run dev:worker & node scripts/seed.mjs; node tests/e2e/run.mjs [--base http://127.0.0.1:8787]
+//   npm run dev:worker & node scripts/seed.mjs; node tests/e2e/run.mjs [--base http://127.0.0.1:8787] [--part 1/3]
+// --part runs every third check, so three processes can share the suite.
 // Headless Chromium only: this is not Safari or a physical iPad.
 import { readFileSync, existsSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -26,7 +27,10 @@ async function session() {
 }
 const storageState = await session();
 const results = [];
+const [part, parts] = args.includes('--part') ? args[args.indexOf('--part') + 1].split('/').map(Number) : [1, 1];
+let seen = 0;
 async function t(name, fn) {
+  if (seen++ % parts !== part - 1) return;
   try { await fn(); results.push([name, 'pass']); console.log(`ok   ${name}`); }
   catch (e) { results.push([name, 'FAIL']); console.log(`FAIL ${name}\n     ${e.message.split('\n').slice(0, 4).join('\n     ')}`); }
 }
@@ -49,7 +53,7 @@ await t('Today opens on the issue with date, last research time, count, lead and
   const text = await page.locator('.cover').innerText();
   assert.match(text, /No\. 001/); assert.match(text, /Last successful research/); assert.match(text, /Research status/);
   assert.match(await page.locator('.count-btn .sr-only').innerText(), /^5 new discoveries/);
-  assert.match(await page.locator('.lead-title').innerText(), /Model Hardware Standard/);
+  assert.match(await page.locator('.lead-title').first().innerText(), /Model Hardware Standard/);
   assert.ok(await page.locator('.index').isVisible(), 'narrow index visible in landscape');
   assert.deepEqual(errors, []);
   await ctx.close();
@@ -68,21 +72,56 @@ await t('tapping the number reveals the new discoveries', async () => {
   await ctx.close();
 });
 
-await t('tapping the globe opens the source explorer; it closes again', async () => {
-  const { ctx, page } = await open(820, 1180);
+await t('the globe: a tap on the Earth opens the sources, a tap elsewhere cuts on, and the rail picks a domain', async () => {
+  const { ctx, page, errors } = await open(820, 1180);
   await page.goto(`${base}/#/today`); await ready(page);
-  await page.locator('.globe-wrap').tap();
+  await page.waitForSelector('.globe-wrap canvas[data-ready]', { timeout: 15000 });
+  const world = page.locator('.world'), at = () => world.getAttribute('data-domain');
+  await page.locator('.world-stop', { hasText: 'World' }).tap();
+  await page.touchscreen.tap(...(await page.locator('.globe-wrap').boundingBox().then((b) => [b.x + b.width * 0.7, b.y + b.height * 0.4])));
   await page.waitForSelector('dialog.sheet[open]');
   assert.ok(await page.locator('dialog.sheet .source-list li').count() > 40);
   await page.locator('dialog.sheet .icon-btn').tap();
   await page.waitForTimeout(100);
   assert.equal(await page.locator('dialog.sheet[open]').count(), 0);
+  await page.locator('.world-stop', { hasText: 'Space' }).tap();
+  assert.equal(await at(), 'space');
+  await page.touchscreen.tap(...(await page.locator('.globe-wrap').boundingBox().then((b) => [b.x + b.width * 0.7, b.y + b.height * 0.4])));
+  await page.waitForFunction(() => document.querySelector('.world').dataset.domain === 'life', null, { timeout: 3000 });
+  await page.locator('.world-actions .btn', { hasText: 'sources' }).tap();
+  await page.waitForSelector('dialog.sheet[open]');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+await t('the story deck swipes and the timeline picks a day', async () => {
+  const { ctx, page } = await open(402, 874);
+  await page.goto(`${base}/#/today`); await ready(page);
+  const deck = page.locator('.deck'); await deck.scrollIntoViewIfNeeded();
+  assert.match(await deck.locator('[role=status]').innerText(), /^1 of 5$/);
+  await page.locator('.deck [aria-label="Next story"]').tap();
+  await page.waitForFunction(() => document.querySelector('.deck [role=status]').textContent === '2 of 5', null, { timeout: 3000 });
+  // A finger swipe across the deck moves on a story, and never changes volume.
+  await deck.scrollIntoViewIfNeeded();
+  const box = await page.locator('.deck-track').boundingBox();
+  const cdp = await ctx.newCDPSession(page), y = box.y + 80;
+  const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+  await touch('touchStart', 330);
+  for (let k = 1; k <= 10; k++) { await touch('touchMove', 330 - k * 27); await page.waitForTimeout(16); }
+  await touch('touchEnd');
+  await page.waitForFunction(() => document.querySelector('.deck [role=status]').textContent === '3 of 5', null, { timeout: 3000 });
+  assert.match(page.url(), /#\/today$/);
+  const day = page.locator('.tl-now strong'), first = await day.innerText();
+  await page.locator('.tl-range').focus(); await page.keyboard.press('ArrowLeft');
+  assert.notEqual(await day.innerText(), first);
+  assert.match(await page.locator('.tl-range').getAttribute('aria-valuetext'), /\d+ (story|stories), \d+ verified/);
   await ctx.close();
 });
 
 await t('articles expand in place and open as a page with every field', async () => {
   const { ctx, page } = await open(820, 1180);
   await page.goto(`${base}/#/today`); await ready(page);
+  await page.waitForSelector('.tl-now');
   const row = page.locator('section .rows .row-btn').first();
   await row.scrollIntoViewIfNeeded(); await row.tap();
   await page.waitForTimeout(450);
@@ -281,7 +320,7 @@ await t('offline: the installed app reads the last downloaded edition and marks 
   await page.goto(`${base}/#/today`); await ready(page);
   await ctx.setOffline(true);
   await page.reload(); await ready(page);
-  assert.match(await page.locator('.lead-title').innerText(), /Model Hardware Standard/);
+  assert.match(await page.locator('.lead-title').first().innerText(), /Model Hardware Standard/);
   await page.goto(`${base}/#/article/${aid}`); await page.waitForSelector('.article.full');
   await page.goto(`${base}/#/settings`); await page.waitForTimeout(600);
   assert.match(await page.locator('body').innerText(), /Offline/);
@@ -297,7 +336,7 @@ await t('without WebGL the globe and landscape fall back to static drawings', as
   await page.goto(`${base}/#/today`); await ready(page); await page.waitForTimeout(1500);
   assert.ok(await page.locator('.globe-wrap svg').count() >= 1, 'globe svg fallback');
   assert.ok(await page.locator('.terrain .terrain-fallback').count() >= 1, 'terrain fallback');
-  assert.match(await page.locator('.lead-title').innerText(), /Model Hardware Standard/);
+  assert.match(await page.locator('.lead-title').first().innerText(), /Model Hardware Standard/);
   assert.deepEqual(errors, []);
   await b2.close();
 });

@@ -13,7 +13,10 @@ const THREAD_KEY = 'relay:thread';
 const STOPPED_KEY = 'relay:stopped';
 
 let returnFocus: HTMLElement | null = null;
-export function openAssistant() {
+/** A question placed in the box when the panel opens; the owner still sends it. */
+const draft = signal('');
+export function openAssistant(question?: string) {
+  if (question) draft.value = question;
   returnFocus = document.activeElement as HTMLElement | null;
   assistantOpen.value = true;
 }
@@ -166,6 +169,8 @@ export function Assistant() {
     return () => window.removeEventListener('keydown', onKey);
   }, [assistantOpen.value]);
 
+  useEffect(() => { if (draft.value) { setText(draft.value); draft.value = ''; } }, [draft.value]);
+
   useEffect(() => { threadRef.current?.lastElementChild?.scrollIntoView({ block: 'end' }); }, [jobs.value.length]);
 
   const send = async (q: string) => {
@@ -197,7 +202,7 @@ export function Assistant() {
       <div class="scrim" data-open={open} onClick={closeAssistant} aria-hidden="true" />
       <aside class="assistant" id="assistant" ref={panel} data-open={open} aria-label="Assistant" aria-hidden={!open} {...(!open ? { inert: true } : {})}>
         <header class="assistant-head">
-          <Burst class="arrow" style={{ color: 'var(--vermilion)', width: '22px', height: '22px' }} />
+          <Burst class="arrow" style={{ color: 'var(--ember)', width: '22px', height: '22px' }} />
           <h2>Ask</h2>
           <button class="icon-btn" onClick={closeAssistant} aria-label="Close the assistant"><IconClose /></button>
         </header>
@@ -219,7 +224,7 @@ export function Assistant() {
             {suggestionsFor().map((s) => <button class="suggestion" onClick={() => send(s)}>{s}</button>)}
           </div>
           {err && (
-            <p class="micro" role="alert" style={{ color: 'var(--vermilion)', margin: '0 0 8px' }}>
+            <p class="micro" role="alert" style={{ color: 'var(--ember)', margin: '0 0 8px' }}>
               {err} <span style={{ display: 'inline-flex', gap: '8px' }}><FallbackActions text={questionWithSources(text || suggestionsFor()[0]!, a)} /></span>
             </p>
           )}

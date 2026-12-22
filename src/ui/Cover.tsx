@@ -4,10 +4,13 @@ import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import type { Item } from '../../shared/schema.ts';
 import { SOURCES } from '../../shared/sources.ts';
 import { latest, loadError, previousVisit, reducedMotion, suggested, unreadInbox } from '../app/store.ts';
-import { fmtDay, fmtTime, host, issueLabel, relTime, shortUrl } from '../app/format.ts';
+import { fmtDay, fmtTime, issueLabel, relTime, shortUrl } from '../app/format.ts';
 import * as api from '../app/api.ts';
-import { ArticleRows, StatusTags } from './Article.tsx';
-import { Globe, Terrain } from './Visuals.tsx';
+import { ArticleRows } from './Article.tsx';
+import { LeadDeck } from './Deck.tsx';
+import { Timeline } from './Timeline.tsx';
+import { Terrain } from './Visuals.tsx';
+import { WorldStage } from './World.tsx';
 import { IconArrow, IconBell, IconCorner, IconSearch, IconSettings } from './icons.tsx';
 import { SourceExplorer } from './Sources.tsx';
 import { ResearchBar } from './Research.tsx';
@@ -31,14 +34,6 @@ function useCountTween(target: number) {
   return shown;
 }
 
-/** First sentence or two, for the cover; the article carries the full text. */
-const dek = (t: string) => {
-  const parts = t.match(/[^.!?]+[.!?]+(\s|$)/g) ?? [t];
-  let out = '';
-  for (const p of parts) { if ((out + p).length > 240 && out) break; out += p; }
-  return out.trim();
-};
-
 export function Cover() {
   const data = latest.value;
   const ed = data?.edition ?? null;
@@ -52,7 +47,6 @@ export function Cover() {
   const wordRef = useRef<HTMLDivElement>(null);
   const count = useCountTween(ed?.newCount ?? 0);
   const leads = data?.leads ?? [];
-  const lead = leads[0];
 
   useEffect(() => {
     if (!ed) return;
@@ -91,7 +85,12 @@ export function Cover() {
     return () => mm.revert();
   }, [ed?.date]);
 
-  const globeLabel = `Explore ${sourceHealth.ids.length} research sources`;
+  // Touch a letter and the word springs outward from it.
+  const ripple = (from: number) => {
+    const el = wordRef.current;
+    if (!el || reducedMotion.value) return;
+    gsap.fromTo(el.children, { yPercent: 0, scaleX: 1 }, { keyframes: [{ yPercent: -9, scaleX: 1.06, duration: 0.14, ease: 'power2.out' }, { yPercent: 0, scaleX: 1, duration: 0.7, ease: 'elastic.out(1, 0.45)' }], stagger: { each: 0.045, from }, overwrite: true });
+  };
   const lastRun = data?.lastSuccessfulRun?.finished_at ?? null;
   const today = new Date(Date.now() + 5.5 * 3600_000).toISOString().slice(0, 10);
   const stale = ed && ed.date !== today;
@@ -113,7 +112,7 @@ export function Cover() {
           </nav>
         </div>
         <h1 class="masthead-word" id="masthead-word" ref={wordRef} aria-label="RELAY">
-          {'RELAY'.split('').map((c) => <span aria-hidden="true">{c}</span>)}
+          {'RELAY'.split('').map((c, i) => <span aria-hidden="true" onPointerDown={() => ripple(i)}>{c}</span>)}
         </h1>
         <div class="masthead-tag micro">
           <p>Fourteen volumes on 3D, game engines, models, agents and the open web. Every claim links to its original source.</p>
@@ -135,17 +134,13 @@ export function Cover() {
       <ResearchBar />
       {api.mode.value === 'preview' && <p class="banner"><strong>Preview.</strong> Static preview of the seed edition. Saving is kept on this device only; the assistant and settings need the RELAY server.</p>}
 
-      <div class="cover-field">
+      <WorldStage sources={sourceHealth.ids.length} failing={sourceHealth.failing.length} onExplore={() => setExplore(true)}>
         <button class="count-btn" aria-expanded={showNew} aria-controls="new-discoveries" onClick={() => setShowNew(!showNew)}>
           <span class="count-num" aria-hidden="true">{String(count).padStart(2, '0')}</span>
           <span class="count-label">{ed?.newCount === 1 ? 'new discovery' : 'new discoveries'} <IconArrow class="arrow" /></span>
           <span class="sr-only">{ed?.newCount ?? 0} new discoveries. {showNew ? 'Hide' : 'Show'} them.</span>
         </button>
-        <Globe nodes={sourceHealth.ids} failing={sourceHealth.failing} onTap={() => setExplore(true)} label={globeLabel} />
-      </div>
-      <p class="globe-caption micro muted" style={{ position: 'static', textAlign: 'right', margin: '4px 0 0' }}>
-        {sourceHealth.ids.length} sources{sourceHealth.failing.length ? `, ${sourceHealth.failing.length} failing` : ''}. Tap the globe to explore.
-      </p>
+      </WorldStage>
 
       <div class="expander" id="new-discoveries" data-open={showNew}>
         <div>
@@ -154,25 +149,13 @@ export function Cover() {
         </div>
       </div>
 
-      <Terrain seed={ed?.date ?? 'relay'} caption={ed ? `${issueLabel(ed.issue)} landscape, drawn from the issue date` : 'Landscape'} />
+      <Terrain seed={ed?.date ?? 'relay'} caption={ed ? `${issueLabel(ed.issue)} landscape` : 'Landscape'} />
 
-      {lead ? (
-        <section class="lead" aria-labelledby="lead-title">
-          <div class="lead-kicker micro"><span>Lead story</span><StatusTags it={lead} /></div>
-          <h2 class="lead-title" id="lead-title"><a href={`#/article/${lead.id}`}>{lead.title}</a></h2>
-          {lead.whatChanged && <p class="lead-dek">{dek(lead.whatChanged)}</p>}
-          <p class="micro">Source: <a href={lead.sources[0]?.url ?? lead.canonicalUrl} target="_blank" rel="noopener noreferrer">{host(lead.sources[0]?.url ?? lead.canonicalUrl)}</a></p>
-        </section>
-      ) : (
-        <div class="empty"><h3>No lead story yet.</h3><p>The first edition appears after the daily research runs at 08:00 IST, or after you load the seed edition.</p></div>
+      {leads.length > 0 ? <LeadDeck items={leads} /> : (
+        <div class="empty"><h3>No lead story yet.</h3><p>{api.mode.value === 'hosted' ? 'Tap “Update now” and the first stories appear here.' : 'The first edition appears after the daily research runs at 08:00 IST, or after you load the seed edition.'}</p></div>
       )}
 
-      {leads.length > 1 && (
-        <section>
-          <div class="section-head"><h2>Consequential today</h2><span class="micro muted">{leads.length} of 5</span></div>
-          <ArticleRows items={leads.slice(1)} />
-        </section>
-      )}
+      {ed && <Timeline end={ed.date} stamp={ed.publishedAt} />}
 
       <section>
         <div class="section-head"><h2>Catch up</h2></div>

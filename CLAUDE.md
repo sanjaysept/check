@@ -11,13 +11,19 @@ replaced the earlier floating-paper portfolio brief (Phase 1 tooling remains).
   edition, tests, task prompts and activation guide.
 - Hosted mode: inside a claude.ai artifact frame the app uses the artifact's `db`
   for storage and `sample` (Claude with web search, `claude-sonnet-5-5` requested) for
-  the assistant (`src/app/hosted.ts`). "Update now" requests `claude-opus-5-5` at high
-  effort with web search, then opens up to the owner's page budget (default 10) of
-  source pages with the owner's FireCrawl connector (`firecrawl_scrape` only, only links
-  the search returned) and has Claude check each claim against its page. Every update
-  covers a rolling 14-day window per volume (longer if the last update is older), checks
-  each volume's core tools, and skips only stories already stored as research (never
-  the sample issue). Updates keep only links the search returned. Build it with `vite build --base ./`, then drop `sw.js`,
+  the assistant (`src/app/hosted.ts`). "Update now" runs in this order and saves after each step:
+  1. Research: `claude-opus-5-5` at high effort with web search, volumes in pairs, two calls at a
+     time (never more), the ones that failed last time first. A failed pair is tried again, then
+     split; one volume gets three tries. If today's issue is only missing some volumes, only those
+     run. A call left hanging after the device slept is dropped and asked again (`callClaude`).
+  2. Source desk: a web search for the maker's own page for stories that only have second-hand
+     ones (at most 24 a run). Only links the search returned are accepted.
+  3. FireCrawl (`firecrawl_scrape` only, only links the search returned): the page budget
+     (default 10) is a hard cap on requests, failures included. Claude checks each claim against
+     its page. The real error is kept in `pageCheck.note`.
+  Every update covers a rolling 14-day window per volume (longer if the last update is older),
+  checks each volume's core tools, and skips only stories already stored as research (never the
+  sample issue). Build it with `vite build --base ./`, then drop `sw.js`,
   `setup.html`, `setup/` and `_headers`. No push, offline or scheduled runs there.
 - **Cloudflare path not deployed.** Deployment and the Claude cloud tasks are the owner's steps in
   `docs/ACTIVATION.md`.
@@ -61,7 +67,8 @@ npm run typecheck          # app + worker
 npm run build              # typecheck + production build -> dist/ (incl. sw.js)
 npm run test:unit          # node --test: feeds, canonical URLs, dedupe, push crypto
 npm run test:api           # starts its own wrangler on :8788 + mock routine/feeds
-npm run test:e2e           # headless Chromium against :8787 (build + dev:worker first)
+npm run test:e2e           # headless Chromium against :8787 (build + dev:worker first;
+                           # add -- --part 1/3 to share the suite between processes)
 npm run test:hosted        # hosted (artifact) mode against a mock claude.ai runtime
 node tests/e2e/shots.mjs   # screenshots at 820x1180, 1180x820, 402x874, 874x402
 node scripts/validate-edition.ts <file.json>   # check a research edition
@@ -78,8 +85,8 @@ Playwright and Chromium come pre-installed in the cloud container
 
 ```
 index.html, src/           PWA: main.tsx, ui/ (Cover, Topics, Views, Article, Assistant,
-                           Settings, Shell, Sources), app/ (store, api, format),
-                           three/ (globe, terrain), styles/app.css, sw-template.js
+                           Settings, Shell, Sources, World, Deck, Timeline), app/ (store, api, format),
+                           three/ (world, terrain, land mask), styles/app.css, sw-template.js
 shared/                    zod schemas, 14 categories, source registry, feed parsing
 worker/src/                API routes, auth, ingest, collector (RSS), jobs (questions),
                            push (VAPID), stream (disabled), rate limiting
@@ -111,6 +118,14 @@ Keep the smoke test separate from the app. Never import from `tests/` in `src/`.
     shot under 0.36 s.
   - Keep it smooth: the pages and WebGL wait until the shots end, geometry is built once,
     strokes are batched, the canvas is capped at 1.5x and drops to 1x on slow devices.
+- World stage (`src/ui/World.tsx`, `src/three/world.ts`): the cover's globe, one cloud of points
+  that cuts through ten domains (`src/app/domains.ts`), none of them from the opening.
+  - It tours by itself, holds a domain the owner picks, and has a pause button. With reduced
+    motion it is still. It stops off screen and when the app is hidden.
+  - All movement is in the vertex shader; scenes are built while idle, so a cut never stalls.
+  - A tap on the Earth opens the sources; elsewhere it cuts on. "Ask about" fills in the
+    question; only the owner sends it.
+  - Words sit on solid charcoal, never on the dots.
 - Self-hosted Archivo, Big Shoulders Display and JetBrains Mono.
 - No grain on body text. No reference images in the UI. No rounded dashboard cards,
   purple gradients or glassmorphism.

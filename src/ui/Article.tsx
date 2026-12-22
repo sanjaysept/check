@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useId, useState } from 'preact/hooks';
 import type { Item } from '../../shared/schema.ts';
 import {
   FIT_LABEL, ORIGIN_LABEL, PRICING_LABEL, STATUS_LABEL, catShort, fmtDate, host, pad2, questionWithSources,
@@ -110,6 +110,8 @@ export function ArticleBody({ item, full = false }: { item: Item; full?: boolean
 /** Weather-style rows; tapping a row expands the article in place. */
 export function ArticleRows({ items, numbered = true, from = 'today', openFirst = false }: { items: Item[]; numbered?: boolean; from?: string; openFirst?: boolean }) {
   const [open, setOpen] = useState<string | null>(openFirst ? items[0]?.id ?? null : null);
+  // A story can stand in several lists on one page, so ids carry the list's own prefix.
+  const list = useId();
   if (!items.length) return null;
   return (
     <ul class="rows">
@@ -118,7 +120,7 @@ export function ArticleRows({ items, numbered = true, from = 'today', openFirst 
         const isOpen = open === it.id;
         return (
           <li class={`row ${it.read ? 'read' : ''}`} key={it.id}>
-            <button class="row-btn" aria-expanded={isOpen} aria-controls={`body-${it.id}`} onClick={() => {
+            <button class="row-btn" aria-expanded={isOpen} aria-controls={`${list}-${it.id}`} onClick={() => {
               setOpen(isOpen ? null : it.id);
               if (!isOpen) { currentArticle.value = it; if (!it.read) void updateItem(it, { read: true }); }
             }}>
@@ -131,7 +133,7 @@ export function ArticleRows({ items, numbered = true, from = 'today', openFirst 
                 <span>{host(it.sources[0]?.url ?? it.canonicalUrl)}</span>
               </span>
             </button>
-            <div class="expander" id={`body-${it.id}`} data-open={isOpen}>
+            <div class="expander" id={`${list}-${it.id}`} data-open={isOpen}>
               <div>{isOpen && <ArticleBody item={it} />}{isOpen && <p class="micro"><a href={`#/article/${it.id}?from=${from}`}>Open as page</a></p>}</div>
             </div>
           </li>

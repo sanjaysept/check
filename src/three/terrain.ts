@@ -1,7 +1,7 @@
 // Procedural monochrome landscape, printed with a diagonal line screen.
-// Seeded by the edition date so each issue has its own range. Rendered once
-// per size change — there is no animation loop.
-import { Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, WebGLRenderer } from 'three';
+// Seeded by the edition date so each issue has its own range. Rendered once per size
+// change and once per drag step (a drag moves the sun): there is no animation loop.
+import { Mesh, OrthographicCamera, PerspectiveCamera, PlaneGeometry, Scene, ShaderMaterial, Vector3, WebGLRenderer } from 'three';
 
 const NOISE = /* glsl */ `
   uniform float uSeed;
@@ -58,7 +58,7 @@ export function mountTerrain(canvas: HTMLCanvasElement, seedText: string): Terra
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, 0, 4.5);
   const mat = new ShaderMaterial({
-    uniforms: { uSeed: { value: (seed % 1000) / 1000 }, uLine: { value: 4.0 * Math.min(1.75, window.devicePixelRatio || 1) } },
+    uniforms: { uSeed: { value: (seed % 1000) / 1000 }, uLine: { value: 4.0 * Math.min(1.75, window.devicePixelRatio || 1) }, uSun: { value: new Vector3(-0.85, 0.5, 0.05) } },
     vertexShader: /* glsl */ `
       ${NOISE}
       varying vec3 vPos;
@@ -71,13 +71,14 @@ export function mountTerrain(canvas: HTMLCanvasElement, seedText: string): Terra
     fragmentShader: /* glsl */ `
       ${NOISE}
       uniform float uLine;
+      uniform vec3 uSun;
       varying vec3 vPos;
       ${SCREEN}
       void main() {
         // Per-pixel normal from the height function: detail beyond the mesh resolution.
         vec2 e = vec2(0.012, 0.0);
         vec3 n = normalize(vec3(heightAt(vPos.xz - e.xy) - heightAt(vPos.xz + e.xy), 2.0 * e.x, heightAt(vPos.xz - e.yx) - heightAt(vPos.xz + e.yx)));
-        vec3 L = normalize(vec3(-0.85, 0.5, 0.05));
+        vec3 L = normalize(uSun);
         float lit = clamp(dot(n, L), 0.0, 1.0);
         float snow = smoothstep(1.55, 2.0, vPos.y) * smoothstep(0.35, 0.75, n.y);
         float depth = clamp((vPos.z + 1.0) / 10.0, 0.0, 1.0);
@@ -119,23 +120,33 @@ export function mountTerrain(canvas: HTMLCanvasElement, seedText: string): Terra
   const onRestored = () => render();
   canvas.addEventListener('webglcontextlost', onLost);
   canvas.addEventListener('webglcontextrestored', onRestored);
+  // Dragging sideways carries the sun across the range, one render per frame at most.
+  let raf = 0, dragging = false;
+  const sun = (e: PointerEvent) => {
+    if (!dragging || raf) return;
+    const box = canvas.getBoundingClientRect();
+    const x = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width)) * 2 - 1;
+    raf = requestAnimationFrame(() => { raf = 0; (mat.uniforms.uSun!.value as Vector3).set(x, 0.28 + 0.5 * (1 - x * x), 0.05); render(); });
+  };
+  const down = (e: PointerEvent) => { dragging = true; sun(e); };
+  const up = () => { dragging = false; };
+  canvas.addEventListener('pointerdown', down);
+  window.addEventListener('pointermove', sun, { passive: true });
+  window.addEventListener('pointerup', up);
+  window.addEventListener('pointercancel', up);
   render();
   return {
     dispose() {
       ro.disconnect();
-      clearTimeout(timer);
+      clearTimeout(timer); cancelAnimationFrame(raf);
+      canvas.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', sun);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
       canvas.removeEventListener('webglcontextlost', onLost);
       canvas.removeEventListener('webglcontextrestored', onRestored);
       geo.dispose(); mat.dispose(); skyMat.dispose();
       renderer.dispose();
     },
   };
-}
-
-/** True when a WebGL2 context can be created (iPad Safari 15+). */
-export function webglAvailable(): boolean {
-  try {
-    const c = document.createElement('canvas');
-    return !!c.getContext('webgl2');
-  } catch { return false; }
 }

@@ -4,6 +4,9 @@
 //   - "Update now" asks Claude from the page (claude.use('sample')) with web
 //     search, on the owner's own plan, requesting Opus 5.5 at high effort. The
 //     assistant requests Sonnet 5.5. Any other model that answers is named.
+//   - Updates run two Claude calls at a time, notice when the iPad suspends the page,
+//     and repeat whatever was cut off. Stories with only second-hand sources go back
+//     to web search to find the maker's own page.
 //   - After the search, FireCrawl (the owner's own connector, claude.use('mcp'))
 //     opens the most important source pages, up to a page budget the owner sets,
 //     and Claude checks each claim against the page it cites.
@@ -13,7 +16,8 @@ import { signal } from '@preact/signals';
 import type { AskJob, CategoryStatus, Edition, Item, ResearchItem } from '../../shared/schema.ts';
 import { ResearchItem as ResearchItemSchema } from '../../shared/schema.ts';
 import { CATEGORIES } from '../../shared/categories.ts';
-import { canonicalUrl, istDate, itemId } from '../../shared/feeds.ts';
+import { canonicalUrl, istDate, itemId, similarTitles } from '../../shared/feeds.ts';
+import { SOURCES } from '../../shared/sources.ts';
 import { openingOff } from './opening.ts';
 
 /* ---------------- platform handles (typed loosely: platform-owned) ---------------- */
@@ -247,8 +251,14 @@ Question: ${question}` });
 
 /* ---------------- research: compile today's issue ---------------- */
 
-export interface ResearchProgress { running: boolean; done: number; total: number; current: string; log: string[] }
-export const research = signal<ResearchProgress>({ running: false, done: 0, total: 0, current: '', log: [] });
+/** Where each volume is in the running update. */
+export type VolumeStep = 'waiting' | 'searching' | 'retrying' | 'done' | 'failed';
+export interface ResearchProgress {
+  running: boolean; done: number; total: number; current: string; log: string[];
+  volumes: Record<string, VolumeStep>; found: number; startedAt: string | null;
+}
+export const research = signal<ResearchProgress>({ running: false, done: 0, total: 0, current: '', log: [], volumes: {}, found: 0, startedAt: null });
+const progress = (patch: Partial<ResearchProgress>) => { research.value = { ...research.value, ...patch }; };
 
 /** Every update covers a rolling window, so slow volumes (3D art, game dev) still show their latest news. */
 export const WINDOW_DAYS = 14;
@@ -269,6 +279,23 @@ function extractJson(text: string): unknown {
   return JSON.parse(body.slice(a, b + 1));
 }
 
+/** Complete objects of the "items" list in an answer that was cut short. */
+export function salvageItems(text: string): unknown[] {
+  const at = text.search(/"items"\s*:\s*\[/);
+  if (at < 0) return [];
+  const out: unknown[] = [];
+  let depth = 0, start = -1, inStr = false, esc = false;
+  for (let i = text.indexOf('[', at) + 1; i < text.length; i++) {
+    const ch = text[i]!;
+    if (inStr) { if (esc) esc = false; else if (ch === '\\') esc = true; else if (ch === '"') inStr = false; continue; }
+    if (ch === '"') inStr = true;
+    else if (ch === '{') { if (depth++ === 0) start = i; }
+    else if (ch === '}') { if (--depth === 0 && start >= 0) { try { out.push(JSON.parse(text.slice(start, i + 1))); } catch { /* damaged object */ } start = -1; } }
+    else if (ch === ']' && depth === 0) break;
+  }
+  return out;
+}
+
 const sourceKey = (u: string) => { const c = canonicalUrl(u); return c ? c.replace(/^https:\/\//, '') : null; };
 
 /** When a story happened: its publication date, else when RELAY first saw it. */
@@ -287,6 +314,13 @@ function guard(raw: ResearchItem, returned: Set<string>): ResearchItem | null {
   return { ...raw, canonicalUrl: canonical, sources, demos, status, dateVerified: raw.dateVerified && primary && !!raw.publishedAt };
 }
 
+/** The volume's official pages from the source registry, so updates look there first. */
+function officialPages(id: string): string {
+  const own = SOURCES.filter((x) => x.reliability === 'primary' && (x.categories as string[]).includes(id)).slice(0, 12)
+    .map((x) => x.homepage.replace(/^https:\/\/(www\.)?/, '').replace(/\/$/, ''));
+  return own.length ? ` Official pages to look for: ${own.join(', ')}.` : '';
+}
+
 function researchPrompt(cats: typeof CATEGORIES, since: string, known: string[]): string {
   return `You are RELAY's daily research desk, compiling a private technology briefing for one owner.
 Owner: ${prefs.profile}
@@ -294,14 +328,15 @@ Watchlist keywords: ${prefs.watchlist.join(', ') || 'none'}
 Today (Asia/Kolkata): ${istDate()}. Cover everything published on or after ${since.slice(0, 10)} (the last ${Math.round((Date.now() - Date.parse(since)) / DAY)} days).
 
 Volumes to cover now:
-${cats.map((c) => `- id "${c.id}": ${c.name}. Core tools and topics to check every time: ${c.scope}`).join('\n')}
+${cats.map((c) => `- id "${c.id}": ${c.name}. Core tools and topics to check every time: ${c.scope}${officialPages(c.id)}`).join('\n')}
 
 Research each volume on its own, with several searches per volume: check the official release notes, blogs and GitHub releases of its core tools, then wider news. ${UNTRUSTED}
 List every notable release, update, research result or new tool in the window that matters to this owner, up to 6 per volume. Point releases of core tools (for example a Blender, Houdini, Unreal, Unity, Godot or ComfyUI update) count.
 If a volume truly has nothing in the window, include its single most recent notable release from the last ${MAX_LOOKBACK_DAYS} days, with its real date, and say so in that volume's scan note.
 Rules:
 - Never invent anything: no made-up releases, dates, versions, benchmarks, prices, hardware needs or URLs. Every URL must be a page your search returned.
-- Prefer the vendor's or maintainer's own page (official blog, release notes, GitHub release, model card, docs, paper) and mark it reliability "primary".
+- Prefer the vendor's or maintainer's own page (official blog, release notes, GitHub release, model card, docs, paper) and mark it reliability "primary". When a tracker, roundup or news site mentions a release, search again for the maker's own page and cite that first.
+- One entry per release: never list the same release twice. If it belongs to several volumes, give it several categories.
 - status: "released" | "preview" | "announced" only with an official source; leaks and unconfirmed reports are "rumor"; otherwise "unverified".
 - dateVerified true only if the publication date appears on the original source.
 - hardware.estimate true for figures you calculated. Fit is for an RTX 5070 Ti with 16 GB VRAM.
@@ -320,7 +355,7 @@ Reply with ONLY one JSON object, no prose:
 
 /* ---------------- FireCrawl: open source pages ---------------- */
 
-interface PageRead { ok: boolean; status: number | null; text: string; published: string | null; credits: number; error?: string; stop?: boolean }
+interface PageRead { ok: boolean; status: number | null; text: string; published: string | null; credits: number; error?: string; stop?: boolean; tooLong?: boolean }
 
 const asStr = (v: unknown): string | null => (Array.isArray(v) ? (typeof v[0] === 'string' ? v[0] : null) : typeof v === 'string' ? v : null);
 
@@ -333,48 +368,77 @@ function pageDate(v: string | null): string | null {
   return d.toISOString();
 }
 
-/** Read a firecrawl_scrape result whatever its exact shape: JSON payload, nested data, or text blocks. */
+type ScrapeDoc = Record<string, unknown>;
+const asDoc = (v: unknown): ScrapeDoc | null => {
+  if (typeof v === 'string') { try { v = JSON.parse(v); } catch { return null; } }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const d = v as ScrapeDoc;
+  return d.data && typeof d.data === 'object' && !Array.isArray(d.data) ? { ...d, ...(d.data as ScrapeDoc) } : d;
+};
+const docText = (d: ScrapeDoc | null): string => (typeof d?.markdown === 'string' && d.markdown) || (typeof d?.summary === 'string' && d.summary) || '';
+
+/** Read a firecrawl_scrape result whatever its exact shape: JSON payload, nested data, or several text blocks. */
 export function parseScrape(r: McpResult): PageRead {
-  let p: unknown = r.payload;
-  if (typeof p === 'string') { try { p = JSON.parse(p); } catch { /* plain markdown */ } }
   const texts = (r.content ?? []).filter((b) => b.type === 'text' && typeof b.text === 'string').map((b) => b.text!);
-  let doc: Record<string, unknown> | null = p && typeof p === 'object' && !Array.isArray(p) ? (p as Record<string, unknown>) : null;
-  if (!doc) for (const t of texts) { try { const j = JSON.parse(t); if (j && typeof j === 'object') { doc = j; break; } } catch { /* not JSON */ } }
-  if (doc && doc.data && typeof doc.data === 'object' && !Array.isArray(doc.data)) doc = doc.data as Record<string, unknown>;
-  const md = typeof doc?.markdown === 'string' ? doc.markdown : typeof p === 'string' ? p : doc ? '' : texts.join('\n');
-  const meta = (doc?.metadata && typeof doc.metadata === 'object' ? doc.metadata : {}) as Record<string, unknown>;
+  // The page may sit in any block: the payload holds only the first one.
+  const docs = [r.payload, ...texts].map(asDoc).filter((d): d is ScrapeDoc => !!d);
+  const doc = docs.find((d) => docText(d)) ?? docs.find((d) => d.metadata) ?? null;
+  const plain = [typeof r.payload === 'string' ? r.payload : '', ...texts].filter((t) => t && !asDoc(t)).sort((a, b) => b.length - a.length)[0] ?? '';
+  const md = docText(doc) || plain;
+  const meta = (docs.map((d) => d.metadata).find((m) => m && typeof m === 'object') ?? {}) as Record<string, unknown>;
   const status = typeof meta.statusCode === 'number' ? meta.statusCode : null;
   const published = pageDate([meta.publishedTime, meta['article:published_time'], meta.datePublished, meta.publishedDate, meta['og:published_time'], meta['dc.date'], meta['dcterms.created'], meta.date]
     .map(asStr).find((x) => !!x) ?? null);
   const credits = typeof meta.creditsUsed === 'number' ? meta.creditsUsed : 1;
   const ok = (status === null || status < 400) && md.trim().length > 40;
-  return { ok, status, text: md, published, credits };
+  return { ok, status, text: md, published, credits, ...(ok ? {} : { error: status && status >= 400 ? `The page answered ${status}.` : 'FireCrawl returned no readable text for this page.' }) };
 }
 
-async function readPage(url: string): Promise<PageRead> {
-  if (!mcp) return { ok: false, status: null, text: '', published: null, credits: 0, error: 'FireCrawl is not available in this view.', stop: true };
+/** Open one page. `brief` asks for a summary, for pages too long to pass on whole. */
+async function readPage(url: string, brief = false): Promise<PageRead> {
+  const none = { ok: false, text: '', published: null, credits: 0 };
+  if (!mcp) return { ...none, status: null, error: 'FireCrawl is not available in this view.', stop: true };
   try {
     const signal = typeof AbortSignal !== 'undefined' && 'timeout' in AbortSignal ? AbortSignal.timeout(90_000) : undefined;
     const r = await mcp.callTool(FIRECRAWL, SCRAPE_TOOL, {
       url,
       objective: 'Confirm what a technology release or news page says, for a daily briefing.',
-      formats: ['markdown'], onlyMainContent: true, removeBase64Images: true, proxy: 'basic', maxAge: 0,
+      formats: [brief ? 'summary' : 'markdown'], onlyMainContent: true, removeBase64Images: true, proxy: 'basic',
+      excludeTags: ['nav', 'footer', 'aside', 'form', 'iframe', 'svg'],
+      // A copy FireCrawl read in the last day is fine, and opens pages that refuse a second visit.
+      maxAge: DAY,
     }, { cache: false, ...(signal ? { signal } : {}) });
     firecrawl.value = 'ready';
     return parseScrape(r);
   } catch (e) {
     const code = (e as { code?: string })?.code ?? '';
-    const pageOnly = code === 'tool_error' || code === 'upstream_error' || code === 'cancelled' || code === 'response_too_large' || code === 'transform_error';
-    if (['server_not_connected', 'server_not_found', 'needs_reauth', 'not_granted', 'not_in_manifest', 'consent_required', 'blocked_by_policy', 'capability_disabled', 'capability_removed'].includes(code)) firecrawl.value = 'not-connected';
-    const msg = (e as { message?: string })?.message?.slice(0, 200) || code || 'FireCrawl could not open the page.';
+    const pageOnly = ['tool_error', 'upstream_error', 'server_unavailable', 'cancelled', 'response_too_large', 'transform_error'].includes(code);
+    if (['server_not_connected', 'server_not_found', 'needs_reauth', 'not_granted', 'not_in_manifest', 'consent_required', 'approval_required', 'selection_required', 'blocked_by_policy', 'capability_disabled', 'capability_removed'].includes(code)) firecrawl.value = 'not-connected';
+    const msg = (e as { message?: string })?.message?.replace(/\s+/g, ' ').slice(0, 160) || code || 'no reason given';
+    if (code === 'response_too_large') return { ...none, status: null, tooLong: true, error: 'The page is too long to read whole.' };
     const notFound = /\b(404|410)\b/.test(msg);
-    return { ok: false, status: notFound ? 404 : null, text: '', published: null, credits: 0, error: msg, stop: !pageOnly };
+    return { ...none, status: notFound ? 404 : null, error: pageOnly ? `FireCrawl could not open the page (${msg}).` : msg, stop: !pageOnly || /insufficient credits|payment required|\b402\b/i.test(msg) };
   }
 }
 
 const firecrawlStopText = (r: PageRead): string => firecrawl.value === 'not-connected'
   ? 'FireCrawl is not connected or was not allowed, so sources were checked by search only. Connect FireCrawl in Claude’s connector settings and allow it for RELAY.'
   : `FireCrawl stopped (${r.error ?? 'unknown error'}), so the remaining sources were checked by search only.`;
+
+/** The parts of a long page that mention the story, so a check never misses a release far down a changelog. */
+export function excerpt(text: string, about: string, max = 7000): string {
+  if (text.length <= max) return text;
+  const size = 1400;
+  const words = [...new Set(about.toLowerCase().match(/[a-z0-9][a-z0-9.]{2,}/g) ?? [])];
+  const parts: { i: number; t: string; score: number }[] = [];
+  for (let i = 0; i * size < text.length; i++) {
+    const t = text.slice(i * size, (i + 1) * size + 120);
+    const low = t.toLowerCase();
+    parts.push({ i, t, score: words.reduce((n, w) => n + (low.includes(w) ? (/\d/.test(w) ? 3 : 1) : 0), 0) });
+  }
+  const best = parts.slice(1).sort((a, b) => b.score - a.score || a.i - b.i).slice(0, Math.floor(max / size) - 1);
+  return [parts[0]!, ...best].sort((a, b) => a.i - b.i).map((x) => x.t).join('\n[...]\n');
+}
 
 interface CheckSummary { read: number; credits: number; confirmed: number; corrected: number; unsupported: number; unreachable: number; removed: number; stopped: string | null }
 
@@ -394,7 +458,7 @@ claim: ${b.it.whatChanged ?? ''}
 status claimed: ${b.it.status}; date claimed: ${b.it.publishedAt ?? 'none'}
 page url: ${b.url}
 <page>
-${b.page.text.slice(0, 6000)}
+${excerpt(b.page.text, `${b.it.title} ${b.it.whatChanged ?? ''}`)}
 </page>
 </item>`).join('\n\n')}
 
@@ -405,20 +469,38 @@ Reply with ONLY one JSON object, no prose:
 const CONFIRMED = new Set(['released', 'preview', 'announced']);
 
 /** Open the most important new items' sources with FireCrawl and check each claim against its page. */
-async function checkSources(items: Item[], newIds: Set<string>, budget: number, models: Set<string>, progress: (n: number, total: number) => void, log: string[]): Promise<CheckSummary> {
+async function checkSources(items: Item[], newIds: Set<string>, budget: number, models: Set<string>, onProgress: (n: number, total: number) => void, log: string[]): Promise<CheckSummary> {
   const sum: CheckSummary = { read: 0, credits: 0, confirmed: 0, corrected: 0, unsupported: 0, unreachable: 0, removed: 0, stopped: null };
-  const picks = items.filter((i) => newIds.has(i.id) && i.status !== 'rumor')
-    .sort((a, b) => b.significance - a.significance).slice(0, budget);
+  // New stories first, then today's pages that would not open last time.
+  const picks = items.filter((i) => (newIds.has(i.id) && i.status !== 'rumor') || i.pageCheck?.state === 'unreachable')
+    .sort((a, b) => Number(newIds.has(b.id)) - Number(newIds.has(a.id)) || b.significance - a.significance);
+  const goal = Math.min(budget, picks.length);
   const opened: { n: number; it: Item; url: string; page: PageRead }[] = [];
-  for (const [k, it] of picks.entries()) {
-    progress(k, picks.length);
-    const src = it.sources.find((x) => x.reliability === 'primary') ?? it.sources[0]!;
-    const page = await readPage(src.url);
+  // The owner's budget is a hard cap on requests: a page that will not open counts too.
+  let used = 0;
+  const refused = new Map<string, number>();
+  const open = async (url: string): Promise<PageRead> => {
+    used++;
+    let page = await readPage(url);
+    if (page.tooLong && used < budget) { used++; page = await readPage(url, true); }
     sum.credits += page.credits;
+    return page;
+  };
+  // Social sites often refuse readers, so another page of the same story is opened where there is one.
+  const readable = (u: string) => !/(^|\.)(x|twitter|reddit|youtube|linkedin|facebook|instagram)\.com$/.test(hostOf(u));
+  for (const it of picks) {
+    if (used >= budget) break;
+    const primary = it.sources.filter((x) => x.reliability === 'primary');
+    const src = [...(primary.length ? primary : it.sources)].sort((a, b) => Number(readable(b.url)) - Number(readable(a.url)))[0]!;
+    // A site that has refused twice in this run gets no more of the budget.
+    if ((refused.get(hostOf(src.url)) ?? 0) >= 2) continue;
+    onProgress(used, goal);
+    const page = await open(src.url);
     if (page.stop) { sum.stopped = firecrawlStopText(page); break; }
+    if (!page.ok) refused.set(hostOf(src.url), (refused.get(hostOf(src.url)) ?? 0) + 1);
     if (!page.ok) {
       sum.unreachable++;
-      it.pageCheck = { state: 'unreachable', url: src.url, at: new Date().toISOString(), note: page.status ? `The page answered ${page.status}.` : 'FireCrawl could not open the page.' };
+      it.pageCheck = { state: 'unreachable', url: src.url, at: new Date().toISOString(), note: page.error ?? '' };
       if (page.status === 404 || page.status === 410) {
         // The cited page does not exist: drop that source, and the item if nothing remains.
         it.sources = it.sources.filter((x) => x.url !== src.url);
@@ -429,11 +511,11 @@ async function checkSources(items: Item[], newIds: Set<string>, budget: number, 
     sum.read++;
     opened.push({ n: opened.length + 1, it, url: src.url, page });
   }
-  progress(picks.length, picks.length);
+  onProgress(goal, goal);
   for (let b = 0; b < opened.length; b += 5) {
     const batch = opened.slice(b, b + 5).map((x, j) => ({ ...x, n: j + 1 }));
     try {
-      const r = await sample!(checkPrompt(batch), UPDATE_OPTS);
+      const r = await callClaude(checkPrompt(batch), UPDATE_OPTS);
       models.add(r.modelApplied ?? UPDATE_MODEL);
       const parsed = extractJson(r.text) as { checks?: { n: number; verdict?: string; whatChanged?: string | null; publishedAt?: string | null; status?: string; note?: string }[] };
       for (const x of batch) {
@@ -468,28 +550,158 @@ async function checkSources(items: Item[], newIds: Set<string>, budget: number, 
   return sum;
 }
 
+/* ---------------- source desk: find the maker's own page ---------------- */
+
+const SOURCE_KINDS = ['official', 'developer-blog', 'github', 'huggingface', 'paper', 'docs', 'x', 'youtube'];
+/** Hosts where many makers publish, so a second-hand page there says nothing about the next one. */
+const SHARED_HOSTS = new Set(['github.com', 'huggingface.co', 'x.com', 'arxiv.org', 'youtube.com', 'www.youtube.com']);
+const hostOf = (u: string) => { try { return new URL(u).hostname; } catch { return ''; } };
+const FIND_BATCH = 6;
+const FIND_MAX = 24;
+
+function findPrompt(batch: Item[]): string {
+  return `You are RELAY's source desk. Each story below was found only on second-hand pages (trackers, roundups, news sites). Use web search to find the maker's own page for each: official blog, release notes, changelog, GitHub release, model card, documentation, paper, or the maker's own account. ${UNTRUSTED}
+Rules:
+- url must be a page your search returned, published by the maker of the thing. Never a tracker, aggregator, wiki or news site. If you find none, use null. Never guess a URL.
+- status: "released" | "preview" | "announced" only if that official page confirms it; "rumor" if it is only a leak or prediction; otherwise "unverified".
+- publishedAt: only a date shown by the official page, else null.
+- whatChanged: a corrected summary only if the official page contradicts or narrows the story, else null.
+- duplicateOf: if a story is the same release as an earlier one in this list, that story's n, else null.
+
+${batch.map((it, i) => `${i + 1}. ${it.title}\n   claim: ${(it.whatChanged ?? '').slice(0, 400)}\n   date claimed: ${it.publishedAt ?? 'none'}\n   seen on: ${it.sources.slice(0, 3).map((x) => x.url).join(' , ')}`).join('\n')}
+
+Reply with ONLY one JSON object, no prose:
+{"found":[{"n":1,"url":"https://... or null","title":"","kind":"${SOURCE_KINDS.join('|')}","publishedAt":null,"status":"released|preview|announced|rumor|unverified","whatChanged":null,"duplicateOf":null}]}`;
+}
+
+interface FindSummary { looked: number; confirmed: number; merged: number }
+
+/** Look for official pages for stories that only have second-hand ones. Changes the given items in place. */
+async function findSources(batch: Item[], models: Set<string>, sum: FindSummary, drop: (dupe: Item, keep: Item) => boolean): Promise<void> {
+  const r = await callClaude(findPrompt(batch), { ...UPDATE_OPTS, webSearch: true });
+  models.add(r.modelApplied ?? UPDATE_MODEL);
+  const returned = new Set((r.sources ?? []).map((x) => sourceKey(x.url)).filter((k): k is string => !!k));
+  const parsed = extractJson(r.text) as { found?: { n: number; url?: string | null; title?: string; kind?: string; publishedAt?: string | null; status?: string; whatChanged?: string | null; duplicateOf?: number | null }[] };
+  const at = new Date().toISOString();
+  for (const [i, it] of batch.entries()) {
+    sum.looked++;
+    it.sourceSearchedAt = at;
+    const f = parsed.found?.find((x) => x.n === i + 1);
+    if (!f) continue;
+    const key = f.url ? sourceKey(f.url) : null;
+    const h = f.url ? hostOf(f.url) : '';
+    const secondHand = it.sources.some((x) => x.reliability !== 'primary' && (sourceKey(x.url) === key || (!SHARED_HOSTS.has(h) && hostOf(x.url) === h)));
+    if (f.url && /^https:\/\//.test(f.url) && key && returned.has(key) && !secondHand) {
+      const kind = (SOURCE_KINDS.includes(f.kind ?? '') ? f.kind : 'official') as Item['sources'][number]['kind'];
+      it.sources = [{ url: canonicalUrl(f.url)!, title: (f.title || it.title).slice(0, 300), kind, reliability: 'primary' as const }, ...it.sources.filter((x) => sourceKey(x.url) !== key)].slice(0, 8);
+      if (CONFIRMED.has(f.status ?? '')) { it.status = f.status as Item['status']; sum.confirmed++; }
+      if (f.whatChanged) it.whatChanged = f.whatChanged.slice(0, 1200);
+      const date = pageDate(f.publishedAt ?? null);
+      if (date) { it.publishedAt = date; it.dateVerified = true; }
+    } else if (f.status === 'rumor') it.status = 'rumor';
+  }
+  for (const [i, it] of batch.entries()) {
+    const d = parsed.found?.find((x) => x.n === i + 1)?.duplicateOf;
+    const keep = d && d < i + 1 ? batch[d - 1] : undefined;
+    if (keep && drop(it, keep)) sum.merged++;
+  }
+}
+
+/* ---------------- running an update ---------------- */
+
 /** Volumes in today's research issue that failed or were not reached. */
 export function failedToday(): string[] {
   const ed = editions.find((e) => e.date === istDate() && e.edition.origin === 'research');
-  return ed ? ed.edition.scans.filter((x) => x.state === 'failed' || x.state === 'not-scanned').map((x) => x.id) : [];
+  return ed ? unfinished(ed.edition) : [];
+}
+const unfinished = (ed: Edition) => ed.scans.filter((x) => x.state === 'failed' || x.state === 'not-scanned').map((x) => x.id as string);
+/** Volumes the latest research issue is missing, whatever its date: the next update takes them first. */
+export function failedLatest(): string[] {
+  const ed = editions.find((e) => e.edition.origin === 'research');
+  return ed ? unfinished(ed.edition) : [];
 }
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
-/** Errors a retry cannot fix: access refused, or the usage limit reached. */
-const fatal = (e: unknown) => ['not_granted', 'rate_limited'].includes((e as { code?: string })?.code ?? '');
+const codeOf = (e: unknown) => (e as { code?: string })?.code ?? '';
+/** Errors a retry cannot fix: access refused, signed out, or the owner's usage limit. */
+const fatal = (e: unknown) => ['not_granted', 'sampling_disabled', 'not_declared', 'capability_disabled', 'session_expired'].includes(codeOf(e))
+  || (codeOf(e) === 'rate_limited' && (e as { reason?: string }).reason === 'usage_limit');
 
-/** Keep the screen awake during an update where the browser allows it (a dimmed iPad drops the connection). */
-async function holdScreen(): Promise<() => void> {
-  try {
-    const lock = await (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<{ release(): Promise<void> }> } }).wakeLock?.request('screen');
-    return () => { void lock?.release().catch(() => {}); };
-  } catch { return () => {}; }
-}
+/** Resolves once the page is on screen: a call started in the background would only be cut off. */
+const pageVisible = (): Promise<void> => (!document.hidden ? Promise.resolve() : new Promise((r) => {
+  const on = () => { if (!document.hidden) { document.removeEventListener('visibilitychange', on); r(); } };
+  document.addEventListener('visibilitychange', on);
+}));
+
+/** A timer gap this long means the device suspended the page. */
+const SUSPENDED = 20_000;
+/** After waking, how long a call may stay silent before it counts as lost. */
+const GRACE = 40_000;
 
 /**
- * Compile (or extend) today's edition. Runs volume pairs in turn, saving after each, then
- * checks sources. A pair whose call drops is retried, then each volume alone. With `only`,
- * just those volumes run, one at a time (Retry failed volumes).
+ * One Claude call that survives the iPad going to sleep. A call that was open while the
+ * page was suspended usually never answers, so it is dropped and asked again; that does
+ * not count as a failed try. Anything else that goes wrong is passed on.
+ */
+async function callClaude(prompt: string, opts: Record<string, unknown>, onText?: (text: string) => void): Promise<SampleResult> {
+  for (let again = 0; ; again++) {
+    await pageVisible();
+    const ctrl = new AbortController();
+    let tick = Date.now(), woke = 0, heard = 0, lost = false;
+    const timer = setInterval(() => {
+      const now = Date.now();
+      if (now - tick > SUSPENDED) woke = now;
+      tick = now;
+      if (woke && heard < woke && now - woke > GRACE) { lost = true; ctrl.abort(); }
+    }, 4000);
+    try {
+      return await sample!(prompt, { ...opts, signal: ctrl.signal, onText: ({ text }: { text: string }) => { heard = Date.now(); onText?.(text); } });
+    } catch (e) {
+      const slept = lost || woke > 0 || document.hidden || Date.now() - tick > SUSPENDED;
+      if (!slept || fatal(e) || again >= 5) throw e;
+      await wait(1000);
+    } finally { clearInterval(timer); }
+  }
+}
+
+/** Keep the screen awake during an update where the browser allows it, again each time the page returns. */
+function holdScreen(): () => void {
+  type Lock = { release(): Promise<void> };
+  let lock: Lock | undefined, over = false;
+  const take = async () => {
+    if (over || document.hidden) return;
+    try { lock = await (navigator as Navigator & { wakeLock?: { request(t: 'screen'): Promise<Lock> } }).wakeLock?.request('screen'); } catch { /* not allowed here */ }
+  };
+  void take();
+  document.addEventListener('visibilitychange', take);
+  return () => { over = true; document.removeEventListener('visibilitychange', take); void lock?.release().catch(() => {}); };
+}
+
+/** What went wrong, in words the owner can act on. */
+const scanErrorText = (e: unknown): string => {
+  const m = (e as { message?: string })?.message ?? '';
+  if (/no reply|went quiet|transport|network|connection/i.test(m)) return 'the connection to Claude was lost';
+  if (/JSON/.test(m)) return 'Claude’s answer was cut short';
+  return errorText(e).replace(/\.$/, '');
+};
+
+/**
+ * The one update button. If today's issue is missing volumes, those are scanned; otherwise
+ * every volume is. Either way, stories without an official source are looked up again.
+ */
+export function updateNow(): Promise<void> {
+  const left = failedToday();
+  return compileToday(left.length && left.length < CATEGORIES.length ? { only: left } : {});
+}
+
+/** Two at a time: the most Claude runs at once for one page. */
+const LANES = 2;
+
+/**
+ * Compile (or extend) today's edition, saving after every step. Volumes run in pairs, two
+ * pairs at a time, the ones that failed last time first. A pair that fails is tried again,
+ * then split, so one bad volume never takes another with it. With `only`, just those
+ * volumes run, each alone.
  */
 export async function compileToday(opts: { only?: string[] } = {}): Promise<void> {
   if (!sample || !db || research.value.running) return;
@@ -497,9 +709,21 @@ export async function compileToday(opts: { only?: string[] } = {}): Promise<void
   const today = istDate();
   const log: string[] = [];
   const budget = mcp ? pageBudget() : 0;
-  const groups = opts.only?.length ? opts.only.map((id) => [id]) : GROUPS;
-  const total = groups.length + (budget > 0 ? 1 : 0);
-  research.value = { running: true, done: 0, total, current: '', log };
+  const late = new Set(failedLatest());
+  const groups = opts.only?.length ? opts.only.map((id) => [id]) : [...GROUPS].sort((a, b) => Number(b.some((id) => late.has(id))) - Number(a.some((id) => late.has(id))));
+  const ids = groups.flat();
+  const volumes: Record<string, VolumeStep> = Object.fromEntries(ids.map((id) => [id, 'waiting' as VolumeStep]));
+  // One step per volume, then the source desk, then FireCrawl.
+  const total = ids.length + 1 + (budget > 0 ? 1 : 0);
+  research.value = { running: true, done: 0, total, current: 'starting', log, volumes, found: 0, startedAt };
+  const step = (set: string[], to: VolumeStep) => {
+    for (const id of set) volumes[id] = to;
+    const busy = ids.filter((id) => volumes[id] === 'searching' || volumes[id] === 'retrying');
+    progress({
+      volumes: { ...volumes }, log: [...log], done: ids.filter((id) => volumes[id] === 'done' || volumes[id] === 'failed').length,
+      ...(busy.length ? { current: `searching ${busy.map((id) => CATEGORIES.find((c) => c.id === id)!.short).join(', ')}` } : {}),
+    });
+  };
   const prevResearch = editions.find((e) => e.edition.origin === 'research' && e.date !== today);
   // Always look back at least WINDOW_DAYS; further if the last update is older than that.
   const windowStart = Date.now() - WINDOW_DAYS * DAY;
@@ -517,108 +741,196 @@ export async function compileToday(opts: { only?: string[] } = {}): Promise<void
   let rejected = 0;
   let checkNote = '';
   const search = await sample.limits?.().then((l) => !!l.webSearch).catch(() => false) ?? false;
-  await write('state/run', () => ({ startedAt, finishedAt: null, status: 'running', model: null, note: 'Updating today’s issue.' }));
-  lastRun.value = { startedAt, finishedAt: null, status: 'running', model: null, note: 'Updating today’s issue.' };
+  const begun: RunRecord = { startedAt, finishedAt: null, status: 'running', model: null, note: 'Updating today’s issue.' };
+  lastRun.value = begun;
+  await write('state/run', () => ({ ...begun }));
 
+  const idle = { running: false, current: '', startedAt: null, volumes: {} };
   if (!search) {
     log.push('Web search is not available for this page, so research cannot run. Nothing was changed.');
     const rec: RunRecord = { startedAt, finishedAt: new Date().toISOString(), status: 'failed', model: null, note: log[0]! };
     lastRun.value = rec; await write('state/run', () => ({ ...rec }));
-    research.value = { running: false, done: 0, total, current: '', log };
+    progress({ ...idle, done: 0, log: [...log] });
     return;
   }
 
-  let stoppedEarly = false;
-  const release = await holdScreen();
-  const scan = async (group: string[], gi: number, attempt: string): Promise<void> => {
+  const inWindow = (id: string) => (i: Item) => i.categories.includes(id as Item['categories'][number]) && itemTime(i) >= Date.parse(since);
+  const countFor = (id: string) => new Set([...items, ...stored].filter(inWindow(id)).map((i) => i.id)).size;
+  const found = new Map<string, number>();
+  const release = holdScreen();
+
+  const scan = async (group: string[]): Promise<void> => {
     const cats = CATEGORIES.filter((c) => group.includes(c.id));
-    research.value = { running: true, done: gi, total, current: `searching ${cats.map((c) => c.short).join(' and ')}${attempt}`, log };
     const checkedAt = new Date().toISOString();
-    {
-      const r = await sample!(researchPrompt(cats, since, known), { ...UPDATE_OPTS, webSearch: true });
-      const applied = r.modelApplied ?? UPDATE_MODEL;
-      if (applied !== UPDATE_MODEL && !models.has(applied)) log.push(`Claude ran ${applied}, not ${UPDATE_MODEL}; this is named on the issue.`);
-      models.add(applied);
-      const returned = new Set((r.sources ?? []).map((s) => sourceKey(s.url)).filter((k): k is string => !!k));
-      const parsed = extractJson(r.text) as { scans?: { category: string; state: string; note?: string }[]; items?: unknown[] };
-      let kept = 0;
-      for (const raw of parsed.items ?? []) {
-        const v = ResearchItemSchema.safeParse(raw);
-        if (!v.success) { rejected++; continue; }
-        const g = guard(v.data, returned);
-        if (!g) { rejected++; continue; }
-        g.categories = g.categories.filter((c) => group.includes(c)).length ? g.categories : [group[0] as ResearchItem['categories'][number]];
-        const id = await itemId(g.canonicalUrl);
-        if (knownIds.has(id)) continue;
-        knownIds.add(id);
-        newIds.add(id);
-        items.push({ ...g, id, summarized: true, origin: 'research', editionDate: today, firstSeenAt: new Date().toISOString(), read: false, saved: false, readLater: false });
-        kept++;
-      }
-      for (const c of cats) {
-        const s = parsed.scans?.find((x) => x.category === c.id);
-        // Count the volume's stories in the window, from this update and earlier ones.
-        const inVolume = (i: Item) => i.categories.includes(c.id as Item['categories'][number]) && itemTime(i) >= Date.parse(since);
-        const ids = new Set([...items.filter(inVolume), ...stored.filter(inVolume)].map((i) => i.id));
-        const count = ids.size;
-        const state = count > 0 ? 'updates' : s?.state === 'partial' ? 'partial' : 'quiet';
-        scans.set(c.id, { id: c.id as CategoryStatus['id'], state, note: (s?.note ?? '').slice(0, 300) || (state === 'quiet' ? 'Searched; nothing significant and new.' : ''), checkedAt, itemCount: count, failedSources: [] });
-      }
-      log.push(`${cats.map((c) => c.short).join(' and ')}: ${kept} new.`);
+    const key = group.join('+');
+    const r = await callClaude(researchPrompt(cats, since, known), { ...UPDATE_OPTS, webSearch: true }, (text) => {
+      found.set(key, (text.match(/"canonicalUrl"/g) ?? []).length);
+      progress({ found: [...found.values()].reduce((a, b) => a + b, 0) });
+    });
+    const applied = r.modelApplied ?? UPDATE_MODEL;
+    if (applied !== UPDATE_MODEL && !models.has(applied)) log.push(`Claude ran ${applied}, not ${UPDATE_MODEL}; this is named on the issue.`);
+    models.add(applied);
+    const returned = new Set((r.sources ?? []).map((s) => sourceKey(s.url)).filter((k): k is string => !!k));
+    let parsed: { scans?: { category: string; state: string; note?: string }[]; items?: unknown[] };
+    let short = false;
+    try { parsed = extractJson(r.text) as typeof parsed; }
+    catch (e) {
+      // Cut short: keep the stories that arrived whole, or try again if none did.
+      const whole = salvageItems(r.text);
+      if (!whole.length) throw e;
+      parsed = { items: whole }; short = true;
     }
+    let kept = 0;
+    for (const raw of parsed.items ?? []) {
+      const v = ResearchItemSchema.safeParse(raw);
+      if (!v.success) { rejected++; continue; }
+      const g = guard(v.data, returned);
+      if (!g) { rejected++; continue; }
+      g.categories = g.categories.filter((c) => group.includes(c)).length ? g.categories : [group[0] as ResearchItem['categories'][number]];
+      const id = await itemId(g.canonicalUrl);
+      if (knownIds.has(id)) continue;
+      // The same release found by the other lane: keep one story, in both volumes.
+      const twin = items.find((i) => newIds.has(i.id) && similarTitles(i.title, g.title, 0.7));
+      if (twin) { twin.categories = [...new Set([...twin.categories, ...g.categories])]; continue; }
+      knownIds.add(id);
+      newIds.add(id);
+      items.push({ ...g, id, summarized: true, origin: 'research', editionDate: today, firstSeenAt: new Date().toISOString(), read: false, saved: false, readLater: false });
+      kept++;
+    }
+    for (const c of cats) {
+      const s = parsed.scans?.find((x) => x.category === c.id);
+      // Count the volume's stories in the window, from this update and earlier ones.
+      const count = countFor(c.id);
+      const state = count > 0 ? 'updates' : s?.state === 'partial' || short ? 'partial' : 'quiet';
+      scans.set(c.id, { id: c.id as CategoryStatus['id'], state, note: (s?.note ?? '').slice(0, 300) || (short ? 'Claude’s answer was cut short; the complete stories were kept.' : state === 'quiet' ? 'Searched; nothing significant and new.' : ''), checkedAt, itemCount: count, failedSources: [] });
+    }
+    log.push(`${cats.map((c) => c.short).join(' and ')}: ${kept} new.`);
   };
-  const markFailed = (id: string, e: unknown) => {
-    const c = CATEGORIES.find((x) => x.id === id)!;
+
+  const setMissed = (id: string, state: 'failed' | 'not-scanned', why: string) => {
     // Keep the volume's earlier stories in view: a dropped call hides nothing already found.
-    const earlier = new Set([...items, ...stored].filter((i) => i.categories.includes(id as Item['categories'][number]) && itemTime(i) >= Date.parse(since)).map((i) => i.id)).size;
-    scans.set(id, { id: id as CategoryStatus['id'], state: 'failed', note: `The connection to Claude dropped three times (${errorText(e)}).${earlier ? ` Showing ${earlier} ${earlier === 1 ? 'story' : 'stories'} from earlier updates.` : ''} Use Retry failed volumes, with the screen on.`, checkedAt: new Date().toISOString(), itemCount: earlier, failedSources: [] });
-    log.push(`${c.short}: failed after retries (${errorText(e)}).`);
+    const n = countFor(id);
+    scans.set(id, { id: id as CategoryStatus['id'], state, note: `${why}${n ? ` Showing ${n} ${n === 1 ? 'story' : 'stories'} from earlier updates.` : ''} Update now scans it again.`, checkedAt: new Date().toISOString(), itemCount: n, failedSources: [] });
   };
-  for (const [gi, group] of groups.entries()) {
-    let err: unknown = null;
-    // Two tries for the pair, a short pause between; then each volume alone, also twice.
-    for (const [k, pause] of [[0, 0], [1, 5000]] as const) {
-      if (pause) await wait(pause);
-      try { await scan(group, gi, k ? ' (retrying)' : ''); err = null; break; } catch (e) { err = e; if (fatal(e)) break; }
-    }
-    if (err && !fatal(err)) {
-      for (const id of group) {
-        let e1: unknown = null;
-        for (const pause of group.length > 1 ? [3000, 8000] : [8000]) {
-          await wait(pause);
-          try { await scan([id], gi, ' (retrying alone)'); e1 = null; break; } catch (e) { e1 = e; if (fatal(e)) break; }
+
+  let stopText: string | null = null;
+  let lanes = LANES;
+  const queue = groups.map((g) => ({ ids: g, tries: 0, limited: 0 }));
+  const lane = async (n: number): Promise<void> => {
+    while (queue.length && !stopText && n < lanes) {
+      const job = queue.shift()!;
+      step(job.ids, job.tries || job.limited ? 'retrying' : 'searching');
+      try {
+        await scan(job.ids);
+        step(job.ids, 'done');
+      } catch (e) {
+        if (codeOf(e) === 'rate_limited' && !fatal(e) && job.limited < 3) {
+          // Too many calls at once, not the owner's limit: go on with one at a time.
+          lanes = 1;
+          queue.unshift({ ...job, limited: job.limited + 1 });
+          step(job.ids, 'waiting');
+          await wait(15_000);
+          continue;
         }
-        if (e1) markFailed(id, e1);
+        if (fatal(e) || codeOf(e) === 'rate_limited') {
+          stopText = errorText(e);
+          queue.unshift(job);
+          break;
+        }
+        step(job.ids, 'waiting');
+        if (job.tries < 1) { await wait(2000); queue.push({ ...job, tries: job.tries + 1 }); continue; }
+        if (job.ids.length > 1) { for (const id of job.ids) queue.push({ ids: [id], tries: 0, limited: 0 }); await wait(3000); continue; }
+        if (job.tries < 2) { await wait(8000); queue.push({ ...job, tries: job.tries + 1 }); continue; }
+        const id = job.ids[0]!;
+        setMissed(id, 'failed', `This volume could not be scanned: ${scanErrorText(e)}, three times.`);
+        log.push(`${CATEGORIES.find((x) => x.id === id)!.short}: not scanned after three tries (${scanErrorText(e)}).`);
+        step(job.ids, 'failed');
       }
-    } else if (err) {
-      for (const id of group) markFailed(id, err);
-      stoppedEarly = true;
+      await saveEdition(today, items, scans, [...models], rejected, false, checkNote);
     }
+  };
+  await Promise.all(Array.from({ length: LANES }, (_, n) => lane(n)));
+  // A lane may leave as another puts work back: finish what is left.
+  while (queue.length && !stopText) { lanes = Math.max(lanes, 1); await lane(0); }
+  if (stopText) {
+    for (const id of queue.flatMap((j) => j.ids)) if (!scans.has(id) || scans.get(id)!.state === 'failed') setMissed(id, 'not-scanned', `The update stopped before this volume. ${stopText}`);
+    log.push(`Stopped: ${stopText}`);
     await saveEdition(today, items, scans, [...models], rejected, false, checkNote);
-    if (stoppedEarly) break;
+  }
+
+  // Source desk: stories with only second-hand pages, today's first, then recent ones from earlier issues.
+  const sum: FindSummary = { looked: 0, confirmed: 0, merged: 0 };
+  if (!stopText) {
+    progress({ done: ids.length, current: 'looking for official sources' });
+    const recent = (i: Item) => !i.sourceSearchedAt || Date.now() - Date.parse(i.sourceSearchedAt) > 3 * DAY;
+    const open = (i: Item) => i.status === 'unverified' && i.origin === 'research' && recent(i);
+    const mine = new Set(items.map((i) => i.id));
+    const older = editions.filter((e) => e.date !== today && e.edition.origin === 'research').flatMap((e) => e.items).filter((i) => open(i) && !mine.has(i.id) && itemTime(i) >= Date.parse(since));
+    const bySize = (a: Item, b: Item) => b.significance - a.significance;
+    const list = [...items.filter(open).sort(bySize), ...older.sort(bySize)].slice(0, FIND_MAX);
+    const batches = Array.from({ length: Math.ceil(list.length / FIND_BATCH) }, (_, k) => list.slice(k * FIND_BATCH, (k + 1) * FIND_BATCH));
+    const drop = (dupe: Item, keep: Item): boolean => {
+      const at = items.indexOf(dupe);
+      if (at < 0 || !newIds.has(dupe.id) || !items.includes(keep)) return false;
+      items.splice(at, 1); newIds.delete(dupe.id);
+      keep.categories = [...new Set([...keep.categories, ...dupe.categories])];
+      const have = new Set(keep.sources.map((x) => sourceKey(x.url)));
+      keep.sources = [...keep.sources, ...dupe.sources.filter((x) => !have.has(sourceKey(x.url)))].slice(0, 8);
+      return true;
+    };
+    let doneCount = 0;
+    const desk = async () => {
+      for (let b = batches.shift(); b && !stopText; b = batches.shift()) {
+        progress({ current: `looking for official sources (${doneCount} of ${list.length} stories)` });
+        for (let k = 0; k < 2; k++) {
+          try { await findSources(b, models, sum, drop); break; }
+          catch (e) {
+            if (fatal(e)) { stopText = errorText(e); break; }
+            if (k) log.push(`Looking for official sources failed for ${b.length} stories (${scanErrorText(e)}); they stay marked Not verified.`);
+            else await wait(codeOf(e) === 'rate_limited' ? 15_000 : 2000);
+          }
+        }
+        doneCount += b.length;
+        await saveEdition(today, items, scans, [...models], rejected, false, checkNote);
+      }
+    };
+    await Promise.all(Array.from({ length: lanes }, desk));
+    if (sum.looked) {
+      checkNote = ` Official sources found for ${sum.confirmed} of ${sum.looked} second-hand ${sum.looked === 1 ? 'story' : 'stories'}${sum.merged ? `; ${sum.merged} repeated ${sum.merged === 1 ? 'story' : 'stories'} merged` : ''}.`;
+      log.push(checkNote.trim());
+    }
+    // Earlier issues that gained a source are saved too.
+    const touched = new Set(older.filter((i) => list.includes(i) && i.sourceSearchedAt).map((i) => i.id));
+    for (const e of editions) if (e.date !== today && e.items.some((i) => touched.has(i.id))) {
+      e.edition.newCount = e.items.filter((i) => i.status !== 'rumor' && i.status !== 'unverified').length;
+      await write(`editions/${e.date}`, () => ({ ...e }) as unknown as Record<string, unknown>);
+    }
+  }
+
+  const wantPages = newIds.size > 0 || items.some((i) => i.pageCheck?.state === 'unreachable');
+  if (budget > 0 && wantPages && !stopText) {
+    progress({ done: ids.length + 1 });
+    const c = await checkSources(items, newIds, budget, models, (n, t) => progress({ current: `reading sources with FireCrawl (${Math.min(n + 1, t)} of ${t})` }), log);
+    if (c.stopped) log.push(c.stopped);
+    const pages = c.read || c.unreachable
+      ? ` FireCrawl opened ${c.read} source page${c.read === 1 ? '' : 's'} (about ${c.credits} credit${c.credits === 1 ? '' : 's'}): ${c.confirmed} confirmed, ${c.corrected} corrected from the page, ${c.unsupported} not supported by their page and marked Not verified${c.unreachable ? `, ${c.unreachable} could not be opened` : ''}.`
+      : c.stopped ? ' FireCrawl was not used: sources were checked by search only.' : '';
+    checkNote += pages;
+    log.push(`Sources:${pages || ' none opened.'}`);
+  } else if (budget === 0 && pageBudget() > 0 && !mcp) {
+    checkNote += ' FireCrawl is not available in this view, so sources were checked by search only.';
+    log.push('FireCrawl is not available in this view, so sources were checked by search only.');
   }
   release();
 
-  if (budget > 0 && newIds.size > 0 && !stoppedEarly) {
-    const sum = await checkSources(items, newIds, budget, models,
-      (n, t) => { research.value = { running: true, done: groups.length, total, current: `reading sources with FireCrawl (${Math.min(n + 1, t)} of ${t})`, log }; }, log);
-    if (sum.stopped) log.push(sum.stopped);
-    checkNote = sum.read || sum.unreachable
-      ? ` FireCrawl opened ${sum.read} source page${sum.read === 1 ? '' : 's'} (about ${sum.credits} credit${sum.credits === 1 ? '' : 's'}): ${sum.confirmed} confirmed, ${sum.corrected} corrected from the page, ${sum.unsupported} not supported by their page and marked Not verified${sum.unreachable ? `, ${sum.unreachable} could not be opened` : ''}.`
-      : sum.stopped ? ' FireCrawl was not used: sources were checked by search only.' : '';
-    log.push(`Sources:${checkNote || ' none opened.'}`);
-  } else if (budget === 0 && pageBudget() > 0 && !mcp) {
-    checkNote = ' FireCrawl is not available in this view, so sources were checked by search only.';
-    log.push(checkNote.trim());
-  }
-
   const ed = await saveEdition(today, items, scans, [...models], rejected, true, checkNote);
   const model = [...models].join(', ') || null;
+  const left = unfinished(ed).length;
   const rec: RunRecord = { startedAt, finishedAt: new Date().toISOString(), status: ed.status, model,
-    note: `${ed.newCount} verified, ${items.length - ed.newCount} unverified or rumour, ${rejected} dropped for unverifiable links.${checkNote}` };
+    note: `${stopText ? `${stopText} ${left} ${left === 1 ? 'volume is' : 'volumes are'} left. ` : ''}${ed.newCount} verified, ${items.length - ed.newCount} unverified or rumour, ${rejected} dropped for unverifiable links.${checkNote}` };
   lastRun.value = rec;
   await write('state/run', () => ({ ...rec }));
-  research.value = { running: false, done: total, total, current: '', log };
+  progress({ ...idle, done: total, log: [...log] });
 }
 
 async function saveEdition(date: string, items: Item[], scans: Map<string, CategoryStatus>, models: string[], rejected: number, final: boolean, checkNote: string): Promise<Edition> {
