@@ -23,7 +23,7 @@ export function TopicsIndex() {
         <p class="micro" style={{ margin: 0, maxWidth: '24ch', textAlign: 'right' }}>{api.mode.value === 'hosted' ? 'Each volume is scanned when you update the issue.' : 'Each volume is scanned every morning at 08:00 IST.'}</p>
       </div>
       <ResearchBar />
-      <ul class="rows" aria-label="Volumes">
+      <ul class="rows vol-list" aria-label="Volumes">
         {sorted.map((c) => {
           const s = byId.get(c.id);
           const state = s?.status.state ?? 'not-scanned';
@@ -132,7 +132,7 @@ export function CategoryPage({ id }: { id: string }) {
               <p>{Object.values(filters).some(Boolean) ? 'Clear a filter to see more of this volume.' : st?.state === 'quiet' ? 'The last scan found no significant updates.' : 'Items appear after the next successful scan.'}</p>
               {Object.values(filters).some(Boolean) && <button class="btn" onClick={() => setFilters(NO_FILTERS)}>Clear filters</button>}
             </div>
-          ) : <ArticleRows items={verified} from="topics" />}
+          ) : <ArticleRows items={verified} from="topics" split />}
           {rumors.length > 0 && <><div class="section-head"><h2>Unconfirmed reports</h2></div><ArticleRows items={rumors} numbered={false} from="topics" /></>}
         </>
       ) : (

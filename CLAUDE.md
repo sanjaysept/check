@@ -25,12 +25,16 @@ replaced the earlier floating-paper portfolio brief (Phase 1 tooling remains).
   checks each volume's core tools, and skips only stories already stored as research (never the
   sample issue). Build it with `vite build --base ./`, then drop `sw.js`,
   `setup.html`, `setup/` and `_headers`. No push, offline or scheduled runs there.
+  - The artifact declares `desktop: {}` so it can be installed as an app from the Claude desktop
+    app. RELAY only sets its icon there; it asks for no desktop permission (files, commands,
+    shortcuts, tray). `claude.hot` brings the page and the unsent question back after a new version.
 - **Cloudflare path not deployed.** Deployment and the Claude cloud tasks are the owner's steps in
   `docs/ACTIVATION.md`.
 
 ## Constraints
 
-- The owner works from an iPad and iPhone in Claude Code cloud sessions. Assume no PC.
+- The owner works from an iPad, an iPhone and a PC, in Claude Code cloud sessions. RELAY must
+  work on all three. Set-up steps must still be possible from the iPad alone.
 - Free tools and the existing plan only:
   - no paid APIs, credits, overages, upgrades, hosting changes or deployments;
   - do not use credit-consuming MCP tools such as FireCrawl for your own research in
@@ -85,7 +89,7 @@ Playwright and Chromium come pre-installed in the cloud container
 
 ```
 index.html, src/           PWA: main.tsx, ui/ (Cover, Topics, Views, Article, Assistant,
-                           Settings, Shell, Sources, World, Deck, Timeline), app/ (store, api, format),
+                           Settings, Shell, Sources, World, Deck, Timeline, Keys), app/ (store, api, format, layout),
                            three/ (world, terrain, land mask), styles/app.css, sw-template.js
 shared/                    zod schemas, 14 categories, source registry, feed parsing
 worker/src/                API routes, auth, ingest, collector (RSS), jobs (questions),
@@ -136,13 +140,22 @@ Keep the smoke test separate from the app. Never import from `tests/` in `src/`.
 - Input and layout:
   - touch-first, with targets of at least 44 px and no hover-only affordances;
   - portrait, landscape and split view, with safe-area insets.
+- PC windows (from 1280 x 501 px). `src/app/layout.ts` alone decides the layout; the shell carries
+  `desk` (PC window) and `roomy` (room for two columns), and styles hang off those classes, never
+  off a second media query. iPad and iPhone layouts stay as they are.
+  - Today: the stage beside the lead stories, whose headlines are listed under the card. Lists show
+    the story in a pane beside them (`ArticleRows split`); only a click or a key marks it read.
+  - The topic index stands on most pages. The assistant docks beside the page, without a scrim.
+  - Hover only adds to a control, inside `(hover: hover) and (pointer: fine)`.
+  - Shortcuts are in `src/ui/Keys.tsx` (`?` lists them). They never fire while typing.
 - Honour `prefers-reduced-motion` via `gsap.matchMedia()`.
 - WebGL is decoration only: the SVG fallbacks keep the content fully readable.
 - Cap DPR, lazy-load three, and pause rendering when hidden.
 
 ## Testing honesty
 
-Cloud tests run headless Chromium only. Do not claim physical iPad or iPhone, Safari,
+Cloud tests run headless Chromium only. Do not claim physical iPad, iPhone or PC, Safari,
+the installed desktop app,
 Web Push delivery or on-device keyboard testing. List those as untested unless the
 owner reports them.
 

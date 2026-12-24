@@ -5,6 +5,7 @@ import { fmtDate, fmtTime, relTime } from '../app/format.ts';
 import { SyncLine, TopBar } from './Shell.tsx';
 import * as hosted from '../app/hosted.ts';
 import { ResearchBar } from './Research.tsx';
+import { keysOpen } from './Keys.tsx';
 import { openingOff, setOpening } from '../app/opening.ts';
 
 const b64ToBytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((s.length + 3) % 4)), (c) => c.charCodeAt(0));
@@ -168,11 +169,32 @@ function OpeningSetting() {
   return (
     <section class="settings-group">
       <h2>Opening animation</h2>
-      <p class="micro muted">Five quick shots, then RELAY, once each time you open the app. Tap anywhere to skip. It never plays when your device asks for reduced motion.</p>
+      <p class="micro muted">A quick shot for each volume, then RELAY, once each time you open the app. Tap or click anywhere to skip. It never plays when your device asks for reduced motion.</p>
       <span class="filters" role="group" aria-label="Opening animation">
         <button class="chip" aria-pressed={on} onClick={() => choose(true)}>On</button>
         <button class="chip" aria-pressed={!on} onClick={() => choose(false)}>Off</button>
       </span>
+    </section>
+  );
+}
+
+const DESKTOP_TEXT = {
+  window: 'You are in RELAY’s own window.',
+  installed: 'RELAY is installed on this computer.',
+  available: 'Install RELAY as an app with its own window and icon. It uses the same stories and saved items.',
+  unavailable: 'To install RELAY as an app with its own window, open it in the Claude desktop app and choose “Install as app” from its menu. In a browser, the same link works as it is.',
+} as const;
+
+function DesktopApp() {
+  const st = hosted.desktopApp.value;
+  return (
+    <section class="settings-group">
+      <h2>On your PC</h2>
+      <p class="micro muted">{DESKTOP_TEXT[st]}</p>
+      <div class="actions">
+        {(st === 'available' || st === 'installed') && <button class="btn primary" onClick={() => void hosted.installDesktop()}>{st === 'installed' ? 'Open the app' : 'Install as app'}</button>}
+        <button class="btn" onClick={() => { keysOpen.value = true; }}>Keyboard shortcuts</button>
+      </div>
     </section>
   );
 }
@@ -185,6 +207,7 @@ function HostedSettings() {
   return (
     <>
       <TopBar title="Settings" back="#/today" />
+      <div class="settings-cols">
       <section class="settings-group">
         <h2>AI connection</h2>
         <dl class="kv">
@@ -211,6 +234,7 @@ function HostedSettings() {
         </dl>
         <ResearchBar always />
       </section>
+      <DesktopApp />
       <Profile />
       <Watchlist />
       <OpeningSetting />
@@ -224,8 +248,9 @@ function HostedSettings() {
       </section>
       <section class="settings-group">
         <h2>Not available in this version</h2>
-        <p class="micro muted">Daily push notifications, offline reading and Home Screen install need the Cloudflare version (docs/ACTIVATION.md). Here, open the artifact link from Safari or the Claude app.</p>
+        <p class="micro muted">Daily push notifications, offline reading and Home Screen install need the Cloudflare version (docs/ACTIVATION.md). Here, open the artifact link from a browser or the Claude app.</p>
       </section>
+      </div>
       <p class="micro muted" style={{ marginTop: '28px' }}>Fonts: Archivo, Big Shoulders Display and JetBrains Mono under the SIL Open Font License (<a href="licenses/Archivo-OFL.txt" target="_blank" rel="noopener">licences</a>).</p>
     </>
   );
@@ -250,6 +275,7 @@ function WorkerSettings() {
       {!live && <p class="banner"><strong>{api.mode.value === 'preview' ? 'Preview.' : 'Offline.'}</strong> Server status appears once RELAY is connected and you are signed in.</p>}
       {err && <p class="banner"><strong>Could not load status.</strong> {err}</p>}
 
+      <div class="settings-cols">
       <section class="settings-group">
         <h2>AI connection</h2>
         <dl class="kv">
@@ -314,6 +340,7 @@ function WorkerSettings() {
           <button class="btn" onClick={() => void api.logout()}>Sign out</button>
         </section>
       )}
+      </div>
       <p class="micro muted" style={{ marginTop: '28px' }}>Fonts: Archivo, Big Shoulders Display and JetBrains Mono under the SIL Open Font License (<a href="licenses/Archivo-OFL.txt" target="_blank" rel="noopener">licences</a>).</p>
     </>
   );

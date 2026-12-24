@@ -32,7 +32,7 @@ export function Saved() {
           <p>{tab === 'saved' ? 'Open any article and choose Save. Saved articles stay available offline.' : 'Choose Read later on an article to queue it here.'}</p>
           <a class="btn" href="#/today">Open today’s edition</a>
         </div>
-      ) : <ArticleRows items={items} from="saved" />}
+      ) : <ArticleRows items={items} from="saved" split />}
       <SyncLine />
     </>
   );
@@ -67,7 +67,7 @@ export function Search() {
       {err && <p class="banner"><strong>Search failed.</strong> {err}</p>}
       {items === null ? <div class="empty"><p>Search covers every edition: titles, what changed, why it matters and source names. Filters work without a search term.</p></div>
         : items.length === 0 ? <div class="empty"><h3>No matches.</h3><p>Try a shorter term, or clear a filter.</p></div>
-        : <><p class="micro muted">{items.length} result{items.length === 1 ? '' : 's'}</p><ArticleRows items={items} numbered={false} /></>}
+        : <><p class="micro muted">{items.length} result{items.length === 1 ? '' : 's'}</p><ArticleRows items={items} numbered={false} split /></>}
     </>
   );
 }
@@ -80,7 +80,7 @@ export function Since() {
     <>
       <TopBar title="Since last visit" back="#/today" />
       <p class="micro muted" style={{ marginTop: '14px' }}>{since ? `Everything added after ${fmtDate(since)}, ${fmtTime(since)}.` : 'This is your first visit on this device.'}</p>
-      {items === null ? <p class="micro" role="status">Loading…</p> : items.length === 0 ? <div class="empty"><h3>You are up to date.</h3><p>Nothing new arrived since your last visit.</p></div> : <ArticleRows items={items} />}
+      {items === null ? <p class="micro" role="status">Loading…</p> : items.length === 0 ? <div class="empty"><h3>You are up to date.</h3><p>Nothing new arrived since your last visit.</p></div> : <ArticleRows items={items} split />}
     </>
   );
 }
@@ -140,7 +140,7 @@ export function EditionView({ date }: { date: string }) {
             <h1>{data.edition.newCount} discoveries</h1>
             <p class="micro">Researched by {data.edition.model}, published {fmtTime(data.edition.publishedAt)}. {data.edition.notes}</p>
           </header>
-          <ArticleRows items={data.items.filter((i) => i.status !== 'rumor')} />
+          <ArticleRows items={data.items.filter((i) => i.status !== 'rumor')} split />
           <div class="section-head"><h2>Scan status</h2></div>
           <dl class="kv">
             {data.edition.scans.map((s) => <><dt>{catName(s.id)}</dt><dd>{STATE_SHORT[s.state]}{s.note ? `. ${s.note}` : ''}</dd></>)}

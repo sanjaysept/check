@@ -1,21 +1,17 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { CATEGORIES } from '../../shared/categories.ts';
 import { VOLUMES, go, goBack, route, volumeHref, type Volume } from '../app/router.ts';
 import { categories, latest, reducedMotion, savedCount, totalUnread, unreadInbox } from '../app/store.ts';
+import { DOCK_WIDTH, desk, docked, indexWidth, roomy, showIndex, spineWidth } from '../app/layout.ts';
 import * as api from '../app/api.ts';
 import { pad2, relTime } from '../app/format.ts';
 import { volumeStep } from './Research.tsx';
+import { Keys, keysOpen } from './Keys.tsx';
 import { DotMark, IconBack, IconBell, IconSearch, IconSettings } from './icons.tsx';
 
 const TITLES: Record<Volume, string> = { today: 'Today', topics: 'Topics', saved: 'Saved' };
 const THEME: Record<Volume, string> = { today: 'theme-today', topics: 'theme-topics', saved: 'theme-saved' };
-
-function useMedia(q: string) {
-  const [m, setM] = useState(() => matchMedia(q).matches);
-  useEffect(() => { const mq = matchMedia(q); const f = () => setM(mq.matches); mq.addEventListener('change', f); return () => mq.removeEventListener('change', f); }, [q]);
-  return m;
-}
 
 function countFor(v: Volume): number | null {
   if (v === 'today') return latest.value?.edition?.newCount ?? null;
@@ -52,7 +48,7 @@ function PhoneNav({ current }: { current: Volume }) {
   );
 }
 
-/** The narrow navigation index beside the cover (iPad landscape). */
+/** The narrow navigation index: beside the cover on an iPad, beside most pages on a PC. */
 function Index() {
   const byId = new Map(categories.value.map((c) => [c.id, c]));
   const fav = CATEGORIES.filter((c) => byId.get(c.id as never)?.favorite);
@@ -63,7 +59,7 @@ function Index() {
     const live = volumeStep(c.id);
     return (
       <li>
-        <a href={`#/topics/${c.id}`}>
+        <a href={`#/topics/${c.id}`} aria-current={route.value.params.id === c.id && route.value.name === 'category' ? 'page' : undefined}>
           <span class="index-num">{c.num}</span>
           <span class="index-name">{c.short}</span>
           <span class={`index-count ${!s?.unread ? 'zero' : ''}`}>{s?.unread ?? 0}<span class="sr-only"> unread</span></span>
@@ -80,6 +76,7 @@ function Index() {
       <p class="micro" style={{ color: 'var(--ash)', marginTop: '18px' }}>
         <a href="#/search">Search everything</a><br /><a href="#/recap">Seven-day recap</a><br /><a href="#/archive">Past editions</a>
       </p>
+      {desk.value && <button class="link-btn index-keys" onClick={() => { keysOpen.value = true; }}>Keyboard shortcuts</button>}
     </nav>
   );
 }
@@ -148,34 +145,38 @@ function useVolumeSwipe(el: { current: HTMLElement | null }, current: Volume) {
 export function Shell({ children }: { children: ComponentChildren }) {
   const r = route.value;
   const v = r.volume;
-  const wide = useMedia('(min-width: 1100px) and (min-height: 501px)');
-  const compact = useMedia('(max-width: 699px), (max-height: 500px)');
-  const showIndex = wide && r.name === 'today';
   const vol = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const first = useRef(true);
   const key = `${r.name}:${JSON.stringify(r.params)}`;
   useVolumeSwipe(vol, v);
   useEffect(() => { document.body.dataset.volume = v; }, [v]);
 
   // New page: start at the top of the scroller (native scroll is the source of truth).
   useEffect(() => {
-    if (compact) window.scrollTo(0, 0); else scroller.current?.scrollTo(0, 0);
+    if (matchMedia('(max-width: 699px), (max-height: 500px)').matches) window.scrollTo(0, 0); else scroller.current?.scrollTo(0, 0);
+    // On a PC the page takes the focus, so Space, Page Down and the arrows scroll it at once.
+    // Not on the first page: RELAY may stand beside a chat that is being typed in.
+    if (first.current) first.current = false;
+    else if (desk.value && !document.activeElement?.closest('input, textarea, .assistant')) scroller.current?.focus({ preventScroll: true });
     document.title = `RELAY: ${r.name === 'today' ? 'Today' : r.name.charAt(0).toUpperCase() + r.name.slice(1)}`;
   }, [key]);
 
+  const room = desk.value ? { '--spine-w': `${spineWidth.value}px`, '--index-w': `${indexWidth.value}px`, right: docked.value ? `${DOCK_WIDTH}px` : 0 } : undefined;
   return (
-    <div class={`shell ${showIndex ? 'has-index' : ''}`}>
+    <div class={`shell ${showIndex.value ? 'has-index' : ''} ${desk.value ? 'desk' : ''} ${roomy.value ? 'roomy' : ''}`} style={room}>
       <a class="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById('main')?.focus(); }}>Skip to content</a>
       <Spines current={v} />
       <main class={`volume ${THEME[v]}`} ref={vol} id="main" tabIndex={-1} aria-label={`${TITLES[v]} volume`}>
-        <div class="volume-scroll" ref={scroller}>
+        <div class="volume-scroll" ref={scroller} tabIndex={desk.value ? -1 : undefined}>
           <div class={`volume-inner ${reducedMotion.value ? '' : 'page-enter'}`} key={key}>
             {children}
           </div>
         </div>
       </main>
-      {showIndex && <Index />}
+      {showIndex.value && <Index />}
       <PhoneNav current={v} />
+      <Keys />
     </div>
   );
 }

@@ -228,6 +228,88 @@ await t('no horizontal overflow (long headlines included) at every size and spli
   }
 });
 
+// A PC window has a mouse, no touch and classic scrollbars take room; `desk` layout starts at 1280 px.
+const PC = [['laptop-small', 1280, 640], ['laptop', 1536, 730], ['full-hd', 1920, 950], ['1440p', 2560, 1300]];
+await t('PC windows: no horizontal overflow on any page, with and without the assistant beside it', async () => {
+  await Promise.all(PC.map(async ([name, w, h]) => {
+    const { ctx, page } = await open(w, h, { hasTouch: false });
+    const lead = (await (await ctx.request.get(`${base}/api/edition/latest`)).json()).leads[3].id;
+    const measure = () => page.evaluate(() => {
+      const sc = document.querySelector('.volume-scroll'), ix = document.querySelector('.index');
+      return { doc: document.documentElement.scrollWidth - innerWidth, vol: sc.scrollWidth - sc.clientWidth, index: ix ? ix.scrollWidth - ix.clientWidth : 0 };
+    });
+    for (const r of ['today', 'topics', 'topics/llm', 'saved', `article/${lead}`, 'settings', 'search?q=claude', 'archive']) {
+      await page.goto(`${base}/#/${r}`); await page.waitForTimeout(700);
+      assert.ok(await page.locator('.shell.desk').count() === 1, `${name}: no PC layout`);
+      const alone = await measure();
+      await page.evaluate(() => document.activeElement?.blur()); // search opens ready to type in
+      await page.keyboard.press('a');
+      // The panel slides in; measure once it stands still.
+      await page.waitForFunction(() => { const el = document.querySelector('.assistant'); return el.dataset.open === 'true' && !el.getAnimations().length && Math.round(el.getBoundingClientRect().right) === innerWidth; }, null, { timeout: 5000 });
+      const beside = await measure();
+      const [main, panel] = await Promise.all([page.locator('#main').boundingBox(), page.locator('.assistant').boundingBox()]);
+      assert.ok(Math.abs(main.x + main.width - panel.x) <= 1, `${name} ${r}: the assistant covers the page (${main.x + main.width} vs ${panel.x})`);
+      await page.keyboard.press('Escape'); await page.waitForTimeout(100);
+      for (const o of [alone, beside]) assert.ok(o.doc <= 0 && o.vol <= 0 && o.index <= 0, `${name} ${r}: overflow ${JSON.stringify({ alone, beside })}`);
+    }
+    await ctx.close();
+  }));
+});
+
+await t('PC front page: the stage stands beside the lead stories, and the mouse and arrow keys turn them', async () => {
+  const { ctx, page, errors } = await open(1440, 900, { hasTouch: false });
+  await page.goto(`${base}/#/today`); await ready(page);
+  const [world, deck, index] = await Promise.all(['.world', '.deck', '.index'].map((s) => page.locator(s).boundingBox()));
+  assert.ok(deck.x >= world.x + world.width && Math.abs(deck.y - world.y) < 4, 'lead stories are not beside the stage');
+  assert.ok(world.y < 450 && index.x >= deck.x + deck.width, `front row at ${world.y}`);
+  const at = (n) => page.waitForFunction((n) => document.querySelector('.deck [role=status]').textContent === `${n} of 5`, n, { timeout: 3000 });
+  await page.keyboard.press('ArrowRight'); await at(2);
+  await page.locator('.deck-list button').nth(3).click(); await at(4);
+  assert.equal(await page.locator('.deck-list button[aria-current="true"]').count(), 1);
+  await page.locator('.count-btn').click();
+  await page.waitForFunction(() => { const r = document.querySelector('#new-discoveries .row')?.getBoundingClientRect(); return r && r.top >= 0 && r.top < innerHeight; }, null, { timeout: 3000 });
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // The iPad keeps its own layout.
+  for (const [w, h] of [[1180, 820], [820, 1180]]) {
+    const ipad = await open(w, h);
+    await ipad.page.goto(`${base}/#/today`); await ready(ipad.page);
+    assert.equal(await ipad.page.locator('.shell.desk, .shell.roomy').count(), 0, `PC layout at ${w}x${h}`);
+    assert.ok(!(await ipad.page.locator('.deck-list').isVisible()) && await ipad.page.locator('.deck-dots').isVisible());
+    await ipad.ctx.close();
+  }
+});
+
+await t('PC keyboard: volumes, lists beside their story, save, search, assistant, help and back', async () => {
+  const { ctx, page, errors } = await open(1536, 864, { hasTouch: false });
+  await page.goto(`${base}/#/today`); await ready(page);
+  const key = async (k, ms = 250) => { await page.keyboard.press(k); await page.waitForTimeout(ms); };
+  await key('2'); await page.waitForSelector('.cat-row'); assert.match(page.url(), /#\/topics$/);
+  const [first, eighth] = await Promise.all([0, 7].map((i) => page.locator('.cat-row').nth(i).boundingBox()));
+  assert.ok(eighth.x > first.x + first.width && Math.abs(eighth.y - first.y) < 2, 'volumes are not in two columns');
+  await key('j'); await key('j'); await key('j'); await key('Enter');
+  await page.waitForSelector('.split .pane h2'); assert.match(page.url(), /#\/topics\/llm$/);
+  const title = () => page.locator('.pane h2').innerText(), one = await title();
+  await key('j'); await key('j'); assert.notEqual(await title(), one, 'J did not move the reading pane');
+  await page.locator('.split .row-btn').first().click(); assert.equal(await title(), one, 'a click did not open the story beside the list');
+  const save = page.locator('.pane [data-save]'), was = await save.getAttribute('aria-pressed');
+  await key('s'); assert.notEqual(await save.getAttribute('aria-pressed'), was, 'S did not save');
+  await key('s'); assert.equal(await save.getAttribute('aria-pressed'), was);
+  await key('a', 500); assert.equal(await page.locator('.assistant').getAttribute('data-open'), 'true');
+  assert.ok(await page.locator('.scrim').evaluate((el) => getComputedStyle(el).pointerEvents === 'none'), 'the page is blocked');
+  await page.keyboard.type('1/a?'); assert.equal(await page.locator('#ask-input').inputValue(), '1/a?'); assert.match(page.url(), /llm$/, 'typing set off a shortcut');
+  await key('Escape', 450); assert.equal(await page.locator('.assistant').getAttribute('data-open'), 'false'); assert.match(page.url(), /llm$/, 'one Escape did two things');
+  await key('?'); assert.ok(await page.locator('dialog.keys[open]').isVisible()); await key('2');
+  await key('Escape'); assert.equal(await page.locator('dialog.keys').count(), 0); assert.match(page.url(), /llm$/);
+  await key('Escape'); await page.waitForSelector('.cat-row'); assert.match(page.url(), /#\/topics$/);
+  await key('/'); await page.waitForSelector('#q'); assert.ok(await page.locator('#q').evaluate((el) => el === document.activeElement), 'search is not ready to type in');
+  // Space and Page Down scroll the page straight after a page change, without a click first.
+  await page.locator('#q').blur(); await key('1'); await ready(page); await key('PageDown', 500);
+  assert.ok(await page.locator('.volume-scroll').evaluate((el) => el.scrollTop > 200), 'Page Down did not scroll');
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 await t('touch targets are at least 44 px (buttons, tabs, chips, nav, rows)', async () => {
   const bad = [];
   for (const [name, w, h] of SIZES.slice(0, 4)) {

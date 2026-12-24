@@ -223,7 +223,8 @@ img { max-width: 100%; display: block; }
 .masthead-tag p { margin: 0; max-width: 46ch; }
 .arrow { width: 18px; height: 18px; flex: none; }
 .corner { position: absolute; width: 20px; height: 20px; }
-.masthead .corner { color: var(--ember); }
+/* Two classes: the timeline's own `.tl` must not unpin the top-left corner. */
+.masthead .corner { position: absolute; color: var(--ember); }
 .corner.tl { left: 10px; top: 10px; } .corner.tr { right: 10px; top: 10px; transform: rotate(90deg); }
 .corner.bl { left: 10px; bottom: 10px; transform: rotate(-90deg); } .corner.br { right: 10px; bottom: 10px; transform: rotate(180deg); }
 
@@ -602,6 +603,137 @@ dialog.sheet::backdrop { background: rgba(0,0,0,0.6); }
   :root { --spine-w: 52px; }
 }
 
+/* ============================================================
+   PC windows. `.desk`: from 1280 px wide. `.roomy`: the open volume has room for two columns
+   (src/app/layout.ts decides both, and sets the spine and index widths).
+   ============================================================ */
+.desk .index { padding: 16px 14px 100px; }
+.desk .index-list a { min-height: 46px; padding: 5px 0; gap: 0 10px; align-content: center; }
+.desk .index-state { margin-top: 0; }
+.index-list a[aria-current='page'] .index-name { color: var(--ember); }
+.index-keys { color: var(--ash); font-size: var(--t-small); }
+.volume-scroll:focus { outline: none; }
+
+/* The assistant stands beside the page, which stays in use. */
+.assistant[data-dock] { width: 400px; box-shadow: none; }
+
+.roomy { --pad: clamp(20px, 3.2vw, 44px); --gap: clamp(28px, 2.4vw, 52px); }
+.roomy .volume-inner { max-width: 2100px; }
+.roomy .cover { display: grid; grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr); column-gap: var(--gap); }
+.roomy .cover > * { grid-column: 1 / -1; }
+
+.roomy .masthead { display: grid; grid-template: 'word meta' auto 'word tag' 1fr / minmax(0, 1.36fr) minmax(0, 1fr); column-gap: var(--gap); padding-top: 22px; padding-bottom: 20px; }
+.roomy .masthead-word { grid-area: word; align-self: center; margin: 0 0 0 -0.03em; font-size: min(20.5cqi, 24svh, 380px); }
+.roomy .masthead-meta { grid-area: meta; padding: 0; }
+.roomy .masthead-tools { margin-right: 4px; }
+.roomy .masthead-tag { grid-area: tag; padding: 0 24px 0 0; }
+@container (max-width: 1080px) { .roomy .masthead-kicker { display: none; } }
+
+.roomy .research-bar:has(> .research-actions) { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 28px; }
+.roomy .research-bar .research-details { grid-column: 1 / -1; }
+
+/* The front row: the stage beside the lead stories. */
+.roomy .cover > .world { grid-column: 1; order: 1; min-height: clamp(420px, calc(100svh - 372px), 900px); margin: 14px 0 0 calc(-1 * var(--pad)); padding: 22px 0 0 var(--pad); border-right: 1px solid var(--rule); border-top: 1px solid var(--rule); }
+.roomy .world-rail { margin: 0 0 0 calc(-1 * var(--pad)); }
+.roomy .world-actions { padding-right: 14px; }
+.roomy .world-name { font-size: clamp(2.6rem, 5cqi, 5.6rem); }
+.roomy .count-num { font-size: min(12.5cqi, 20svh, 240px); }
+.roomy .count-label { width: fit-content; padding: 2px 10px 2px 0; background: var(--charcoal); }
+@container (max-width: 1180px) {
+  .roomy .world-rail { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+  .roomy .world-stop:nth-child(6) { border-left: 0; }
+  .roomy .world-stop:nth-child(n + 6) { border-top: 1px solid var(--rule); }
+  .roomy .world .globe-wrap { bottom: 93px; }
+}
+.roomy .cover > .deck, .roomy .cover > .empty { grid-column: 2; order: 2; margin-top: 14px; }
+.roomy .cover > .deck { display: flex; flex-direction: column; border: 0; border-top: 1px solid var(--rule); padding: 0; }
+.roomy .deck .section-head { margin-top: 14px; }
+.roomy .deck .lead-title { font-size: clamp(1.8rem, 2.7cqi, 3.4rem); }
+.roomy .deck .lead-dek { font-size: clamp(1rem, 1.25cqi, 1.25rem); }
+.deck-list { display: none; list-style: none; margin: auto 0 0; padding: 0; border-top: 1px solid var(--rule-strong); }
+.roomy .deck-list { display: block; }
+.roomy .deck-dots { display: none; }
+.deck-list button { position: relative; display: grid; grid-template-columns: 2ch minmax(0, 1fr); gap: 12px; align-items: center; width: 100%; min-height: 46px; padding: 6px 0; border: 0; border-bottom: 1px solid var(--rule); background: none; color: var(--fg); text-align: left; }
+.deck-list li:last-child button { border-bottom: 0; }
+.deck-line { font-size: 0.9375rem; font-weight: 600; font-stretch: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.deck-list button[aria-current='true'] .row-num, .deck-list button[aria-current='true'] .deck-line { color: var(--accent); }
+
+.roomy .cover > .expander { order: 3; scroll-margin-top: 8px; }
+.roomy .cover > .terrain { order: 4; margin-top: 0; height: clamp(190px, 17cqi, 340px); }
+.roomy .cover > section { order: 5; grid-column: 1; }
+.roomy .cover > .cover-side { order: 5; grid-column: 2; }
+.roomy .cover > .deck { order: 2; grid-column: 2; }
+.roomy .tl-bars { height: 200px; }
+
+/* Topics: seven volumes a column, read downwards. */
+.roomy .vol-list { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, auto); grid-auto-columns: minmax(0, 1fr); column-gap: calc(var(--gap) * 1.4); }
+.roomy .vol-list .cat-row a { height: 100%; }
+.roomy .big-figure { font-size: clamp(5rem, 9vw, 9.5rem); }
+.roomy .cat-head h1 { font-size: clamp(2.6rem, 4vw, 4.6rem); }
+.roomy .cat-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--gap); }
+.roomy .cat-head > * { grid-column: 1; }
+.roomy .cat-head > .actions { grid-column: 2; grid-row: 1 / span 6; align-self: end; justify-content: flex-end; max-width: 420px; margin: 0; }
+
+/* A list with its story beside it. */
+.roomy .split { display: grid; grid-template-columns: minmax(300px, 0.72fr) minmax(0, 1fr); align-items: start; column-gap: var(--gap); }
+.pane { position: sticky; top: 56px; max-height: calc(100dvh - 72px); overflow-y: auto; overscroll-behavior-y: contain; padding: 18px 14px 32px 0; }
+.search-bar ~ .split .pane { top: 184px; max-height: calc(100dvh - 200px); }
+.pane h2 { margin: 0 0 6px; font-weight: 700; font-stretch: 76%; font-size: clamp(1.7rem, 2.3vw, 2.6rem); line-height: 1.02; text-wrap: balance; overflow-wrap: anywhere; }
+.pane h2 a { text-decoration: none; }
+.pane h2 a:hover, .pane h2 a:focus-visible { text-decoration: underline; }
+/* In the pane the story comes before its facts. */
+.pane .article { display: flex; flex-direction: column; max-width: 72ch; }
+.pane .article-side { display: contents; }
+.pane .actions { order: 1; margin: 10px 0 20px; }
+.pane .article-main { order: 2; }
+.pane .facts { order: 3; }
+.split .row { position: relative; }
+.split .row:has(> [aria-current='true'])::before { content: ''; position: absolute; left: -14px; top: 0; bottom: 0; width: 3px; background: var(--accent); }
+.split .row-btn[aria-current='true'] .row-title { color: var(--fg); font-weight: 700; }
+.split .row-side { display: none; }
+.split .row-meta { grid-column: 2; }
+
+/* A story as a page: the facts and actions stay beside the text. */
+.roomy .article.full { display: grid; grid-template: 'top top' auto 'main side' auto / minmax(0, 760px) minmax(280px, 420px); justify-content: space-between; column-gap: calc(var(--gap) * 1.4); max-width: 1360px; padding-top: 30px; }
+.roomy .article.full .article-top { grid-area: top; }
+.roomy .article.full .article-side { grid-area: side; position: sticky; top: 80px; align-self: start; }
+.roomy .article.full .article-main { grid-area: main; font-size: 1.0625rem; }
+.roomy .article.full .article-section p, .roomy .article.full .article-section li { font-size: 1.125rem; line-height: 1.6; }
+.roomy .article.full h1 { font-size: clamp(2.6rem, 3.7vw, 4.6rem); margin-bottom: 30px; max-width: 40ch; }
+.roomy .article.full .article-side .facts { margin-top: 4px; }
+.roomy .settings-cols { columns: 2; column-gap: calc(var(--gap) * 1.2); }
+.roomy .settings-cols > * { break-inside: avoid; margin-top: 0; padding-top: 26px; }
+
+/* A 1440p window stands further from the eyes than a tablet. */
+@media (min-width: 2200px) and (min-height: 900px) { html { font-size: 112.5%; } }
+
+/* Keyboard list */
+.sheet.keys { width: min(460px, 100vw); }
+.keys-list { margin: 8px 0 0; }
+.keys-list > div { display: grid; grid-template-columns: 132px minmax(0, 1fr); gap: 14px; align-items: center; min-height: 52px; border-bottom: 1px solid var(--rule); }
+.keys-list dt { display: flex; gap: 6px; }
+.keys-list dd { margin: 0; font-size: var(--t-small); font-weight: 600; }
+kbd { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 8px; border: 1px solid var(--fg); border-radius: 2px; font-family: var(--font-mono); font-size: var(--t-small); font-weight: 600; }
+
+/* A mouse gets an answer from everything it can press. Nothing depends on it. */
+@media (hover: hover) and (pointer: fine) {
+  .btn:not(:disabled):hover, .chip:hover { background: var(--fg); color: var(--bg); }
+  .btn.primary:not(:disabled):hover { background: transparent; color: var(--fg); }
+  .btn.accent:not(:disabled):hover { background: var(--fg); border-color: var(--fg); color: var(--bg); }
+  .icon-btn:not(:disabled):hover, .world-stop:hover, .tab:hover, .masthead-tools .icon-btn:hover { color: var(--accent); }
+  .row-btn:hover .row-title, .cat-row a:hover .cat-name, .lead-title a:hover, .deck-list button:hover .deck-line { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 0.14em; }
+  .row-btn:hover .row-num, .cat-row a:hover .cat-num, .count-btn:hover .count-label { color: var(--warn, var(--accent)); }
+  .count-btn:hover .count-label .arrow { transform: translate(3px, -3px); }
+  .count-btn[aria-expanded='true']:hover .count-label .arrow { transform: rotate(90deg); }
+  .masthead-word span { cursor: pointer; }
+  .board-cell:hover { border-color: var(--fg); z-index: 1; }
+  .volume-scroll, .index, .thread, .pane, .sheet-inner { scrollbar-width: thin; }
+  .volume-scroll, .pane, .index, .thread, .sheet-inner { scrollbar-color: #5e5b55 transparent; }
+  .theme-topics .volume-scroll, .theme-topics .pane { scrollbar-color: #7d7c78 transparent; }
+  .theme-saved .volume-scroll, .theme-saved .pane { scrollbar-color: #8e8b84 transparent; }
+}
+::selection { background: var(--ember); color: var(--charcoal); }
+
 /* Reduced motion: cuts instead of slides; no idle animation */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
@@ -695,4 +827,11 @@ dialog.sheet::backdrop { background: rgba(0,0,0,0.6); }
   background: rgba(16, 16, 16, 0.6); color: var(--ivory); border: 1px solid rgba(241, 239, 233, 0.7); border-radius: 2px;
   font: 600 var(--t-small)/1 var(--font-mono);
 }
+/* A PC window: the word grows with the screen and keeps its letters together. */
+@media (min-width: 1280px) and (min-height: 501px) {
+  .opening { --word: min(24vw, 46svh); }
+  .opening-word { left: calc((100vw - var(--word) * 2.75) / 2); right: calc((100vw - var(--word) * 2.75) / 2); font-size: var(--word); }
+  .opening-under { top: calc(50% + var(--word) * 0.36); left: calc((100vw - var(--word) * 2.75) / 2); right: calc((100vw - var(--word) * 2.75) / 2); }
+}
+
 @media (prefers-reduced-motion: reduce) { .opening { display: none; } }

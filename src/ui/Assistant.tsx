@@ -3,24 +3,24 @@ import { useEffect, useRef, useState } from 'preact/hooks';
 import type { AskJob } from '../../shared/schema.ts';
 import * as api from '../app/api.ts';
 import { currentArticle, currentCategory, latest } from '../app/store.ts';
+import { assistantOpen, desk } from '../app/layout.ts';
 import { catName, fmtTime, host, questionWithSources } from '../app/format.ts';
 import { Burst, IconClose, IconCopy, IconExternal, IconRefresh, IconSend, IconStop } from './icons.tsx';
 
-export const assistantOpen = signal(false);
 const jobs = signal<AskJob[]>([]);
 const busy = signal(false);
 const THREAD_KEY = 'relay:thread';
 const STOPPED_KEY = 'relay:stopped';
 
 let returnFocus: HTMLElement | null = null;
-/** A question placed in the box when the panel opens; the owner still sends it. */
-const draft = signal('');
+/** What stands in the question box. Only the owner sends it. */
+export const unsent = signal('');
 export function openAssistant(question?: string) {
-  if (question) draft.value = question;
+  if (question) unsent.value = question;
   returnFocus = document.activeElement as HTMLElement | null;
   assistantOpen.value = true;
 }
-function closeAssistant() {
+export function closeAssistant() {
   assistantOpen.value = false;
   returnFocus?.focus?.();
 }
@@ -128,7 +128,8 @@ function FallbackActions({ text }: { text: string }) {
 }
 
 export function Assistant() {
-  const [text, setText] = useState('');
+  const text = unsent.value;
+  const setText = (t: string) => { unsent.value = t; };
   const [err, setErr] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
   const panel = useRef<HTMLElement>(null);
@@ -169,8 +170,6 @@ export function Assistant() {
     return () => window.removeEventListener('keydown', onKey);
   }, [assistantOpen.value]);
 
-  useEffect(() => { if (draft.value) { setText(draft.value); draft.value = ''; } }, [draft.value]);
-
   useEffect(() => { threadRef.current?.lastElementChild?.scrollIntoView({ block: 'end' }); }, [jobs.value.length]);
 
   const send = async (q: string) => {
@@ -199,8 +198,8 @@ export function Assistant() {
         <Burst />
         {jobs.value.some((j) => j.status === 'answered' && Date.parse(j.updatedAt) > Date.now() - 600_000) && <span class="orb-dot" aria-hidden="true" />}
       </button>
-      <div class="scrim" data-open={open} onClick={closeAssistant} aria-hidden="true" />
-      <aside class="assistant" id="assistant" ref={panel} data-open={open} aria-label="Assistant" aria-hidden={!open} {...(!open ? { inert: true } : {})}>
+      <div class="scrim" data-open={open && !desk.value} onClick={closeAssistant} aria-hidden="true" />
+      <aside class="assistant" id="assistant" ref={panel} data-open={open} data-dock={desk.value || undefined} aria-label="Assistant" aria-hidden={!open} {...(!open ? { inert: true } : {})}>
         <header class="assistant-head">
           <Burst class="arrow" style={{ color: 'var(--ember)', width: '22px', height: '22px' }} />
           <h2>Ask</h2>

@@ -54,12 +54,17 @@ export function LeadDeck({ items }: { items: Item[] }) {
               <div class="actions">
                 <a class="btn primary" href={`#/article/${it.id}`}>Read</a>
                 <button class="btn accent" onClick={() => { currentArticle.value = it; openAssistant(); }}>Ask about this</button>
-                <button class="btn" aria-pressed={it.saved} onClick={() => void updateItem(it, { saved: !it.saved })}><IconBookmark filled={it.saved} />{it.saved ? 'Saved' : 'Save'}</button>
+                <button class="btn" data-save aria-pressed={it.saved} onClick={() => void updateItem(it, { saved: !it.saved })}><IconBookmark filled={it.saved} />{it.saved ? 'Saved' : 'Save'}</button>
               </div>
             </li>
           );
         })}
       </ul>
+      {items.length > 1 && (
+        <ol class="deck-list" aria-label="Lead stories">
+          {items.map((it, i) => <li><button aria-current={i === at || undefined} onClick={() => to(i)}><span class="row-num">{i + 1}</span><span class="deck-line">{it.title}</span></button></li>)}
+        </ol>
+      )}
       {items.length > 1 && <div class="deck-dots" aria-hidden="true">{items.map((_, i) => <span data-on={i === at || undefined} />)}</div>}
     </section>
   );

@@ -5,6 +5,7 @@ import type { Item } from '../../shared/schema.ts';
 import { SOURCES } from '../../shared/sources.ts';
 import { latest, loadError, previousVisit, reducedMotion, suggested, unreadInbox } from '../app/store.ts';
 import { fmtDay, fmtTime, issueLabel, relTime, shortUrl } from '../app/format.ts';
+import { roomy } from '../app/layout.ts';
 import * as api from '../app/api.ts';
 import { ArticleRows } from './Article.tsx';
 import { LeadDeck } from './Deck.tsx';
@@ -135,7 +136,11 @@ export function Cover() {
       {api.mode.value === 'preview' && <p class="banner"><strong>Preview.</strong> Static preview of the seed edition. Saving is kept on this device only; the assistant and settings need the RELAY server.</p>}
 
       <WorldStage sources={sourceHealth.ids.length} failing={sourceHealth.failing.length} onExplore={() => setExplore(true)}>
-        <button class="count-btn" aria-expanded={showNew} aria-controls="new-discoveries" onClick={() => setShowNew(!showNew)}>
+        <button class="count-btn" aria-expanded={showNew} aria-controls="new-discoveries" onClick={() => {
+          setShowNew(!showNew);
+          // On a PC the list opens under both columns, so bring it into view.
+          if (!showNew && roomy.value) setTimeout(() => document.getElementById('new-discoveries')?.scrollIntoView({ block: 'start', behavior: reducedMotion.value ? 'auto' : 'smooth' }), 60);
+        }}>
           <span class="count-num" aria-hidden="true">{String(count).padStart(2, '0')}</span>
           <span class="count-label">{ed?.newCount === 1 ? 'new discovery' : 'new discoveries'} <IconArrow class="arrow" /></span>
           <span class="sr-only">{ed?.newCount ?? 0} new discoveries. {showNew ? 'Hide' : 'Show'} them.</span>
@@ -157,6 +162,7 @@ export function Cover() {
 
       {ed && <Timeline end={ed.date} stamp={ed.publishedAt} />}
 
+      <div class="cover-side">
       <section>
         <div class="section-head"><h2>Catch up</h2></div>
         <ul class="rows">
@@ -191,6 +197,8 @@ export function Cover() {
           ))}
         </section>
       )}
+
+      </div>
 
       {explore && <SourceExplorer onClose={() => setExplore(false)} />}
     </article>

@@ -518,12 +518,14 @@ export function mountWorld(canvas: HTMLCanvasElement, opts: WorldOptions): World
 
   const draw = () => {
     if (!width) return;
-    const e = ease(mix), side = width > 560;
+    const e = ease(mix), side = width > 560 || height > 360;
     // The scene stands to the right of the number on a wide stage, below it on a phone.
     const shift = (s: Shot) => (side ? 0.36 * (1 - s.wide * 0.72) : 0);
     const d = before.dist + (now.dist - before.dist) * e;
     // A short push in at each cut.
-    camera.position.z = d * (1 + 0.13 * (1 - Math.min(1, mix * 1.4)) * (mix < 1 ? 1 : 0));
+    // A narrow stage (beside the lead stories on a PC) steps back so the scene keeps clear of the number.
+    const fit = side ? Math.max(1, 1.3 / (width / height)) : 1;
+    camera.position.z = d * fit * (1 + 0.13 * (1 - Math.min(1, mix * 1.4)) * (mix < 1 ? 1 : 0));
     camera.fov = 32; camera.aspect = width / height;
     camera.updateProjectionMatrix();
     camera.projectionMatrix.elements[8] = -(shift(before) + (shift(now) - shift(before)) * e);

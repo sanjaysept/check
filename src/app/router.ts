@@ -61,6 +61,8 @@ export const go = (hash: string) => {
   }
   if (location.hash !== hash) location.hash = hash;
 };
+/** Where the app is now, whether the address bar or memory holds it. */
+export const here = () => (memory ? current : location.hash || '#/today');
 export const goBack = (fallback: string) => {
   if (memory) {
     const prev = stack.pop();

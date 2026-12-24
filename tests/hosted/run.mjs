@@ -252,6 +252,37 @@ await t('updating again keeps each volume\'s stories instead of dropping to zero
 });
 await t('no script errors', async () => { assert(errors.length === 0, errors.join(' | ')); });
 
+apart('on a PC it offers the desktop app, sets its icon there, and comes back after a new version', async () => {
+  const start = async (desktop, hot) => {
+    const p = await browser.newPage({ viewport: { width: 1536, height: 864 } });
+    const errs = []; p.on('pageerror', (e) => errs.push(e.message));
+    await p.addInitScript(makeMock('ok'));
+    await p.addInitScript(({ desktop, hot }) => {
+      sessionStorage.setItem('relay:opening-seen', '1');
+      const use = window.claude.use; window.__app = [];
+      window.claude.use = async (n) => (n !== 'desktop' ? use(n) : desktop === 'window'
+        ? { app: { dock: { setIcon: async (png) => { window.__app.push(png.slice(0, 22)); return { written: true }; } } }, install: { state: async () => 'installed' } }
+        : { install: { state: async () => desktop, request: async () => { window.__app.push('request'); return 'installed'; }, open: async () => { window.__app.push('open'); return 'opened'; } } });
+      if (hot) window.claude.hot = { snapshot: (f) => { window.__snap = f; }, ready: (f) => f(hot) };
+    }, { desktop, hot });
+    await p.goto('http://127.0.0.1:8911/index.html');
+    return { p, errs };
+  };
+  const a = await start('available');
+  await a.p.waitForSelector('.lead-title'); await a.p.locator('a[aria-label="Settings"]').first().click();
+  await a.p.locator('button', { hasText: 'Install as app' }).click();
+  await a.p.locator('button', { hasText: 'Open the app' }).click();
+  assert((await a.p.evaluate(() => window.__app.join())) === 'request,open', 'install calls');
+  const b = await start('window', { at: '#/topics/llm', unsent: 'Half a question', asking: true });
+  await b.p.waitForSelector('.cat-head h1');
+  assert(/Large language/.test(await b.p.locator('.cat-head h1').innerText()), 'did not come back to the same page');
+  assert(await b.p.locator('#ask-input').inputValue() === 'Half a question', 'the unsent question was lost');
+  assert(JSON.stringify(await b.p.evaluate(() => window.__snap())) === JSON.stringify({ at: '#/topics/llm', unsent: 'Half a question', asking: true }), 'snapshot');
+  await b.p.waitForFunction(() => window.__app[0] === 'data:image/png;base64,', null, { timeout: 5000 });
+  assert(a.errs.length + b.errs.length === 0, [...a.errs, ...b.errs].join(' | '));
+  await a.p.close(); await b.p.close();
+});
+
 apart('without FireCrawl the update still completes, checked by search only', async () => {
   const p2 = await browser.newPage({ viewport: { width: 402, height: 874 } });
   const errs = []; p2.on('pageerror', (e) => errs.push(e.message));

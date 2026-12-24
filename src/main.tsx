@@ -6,7 +6,8 @@ import { gsap } from 'gsap';
 import './styles/app.css';
 import * as api from './app/api.ts';
 import * as hosted from './app/hosted.ts';
-import { route } from './app/router.ts';
+import { go, here, route } from './app/router.ts';
+import { assistantOpen } from './app/layout.ts';
 import { currentArticle, previousVisit, refreshAll } from './app/store.ts';
 import { Shell, TopBar } from './ui/Shell.tsx';
 import { Cover } from './ui/Cover.tsx';
@@ -14,7 +15,7 @@ import { ArticlePage } from './ui/Article.tsx';
 import { CategoryPage, TopicsIndex } from './ui/Topics.tsx';
 import { Archive, EditionView, Inbox, Login, Recap, Saved, Search, Since, Unconfigured } from './ui/Views.tsx';
 import { Settings } from './ui/Settings.tsx';
-import { Assistant, openAssistant } from './ui/Assistant.tsx';
+import { Assistant, openAssistant, unsent } from './ui/Assistant.tsx';
 import { Opening } from './ui/Opening.tsx';
 import { claimOpening, holdContent } from './app/opening.ts';
 
@@ -72,6 +73,14 @@ async function start() {
     if (!document.hidden && api.mode.value === 'hosted' && !hosted.research.value.running) void hosted.reload().then(refreshAll);
   });
   if (api.mode.value === 'hosted') {
+    // A new version of the artifact reloads open pages: come back to the same page and unsent question.
+    const hot = (window as unknown as { claude?: { hot?: { snapshot?(f: () => unknown): void; ready?(f: (d: { at?: string; unsent?: string; asking?: boolean } | null) => void): void } } }).claude?.hot;
+    hot?.snapshot?.(() => ({ at: here(), unsent: unsent.value, asking: assistantOpen.value }));
+    hot?.ready?.((d) => {
+      if (d?.at?.startsWith('#/')) go(d.at);
+      if (d?.unsent && !unsent.value) unsent.value = d.unsent;
+      if (d?.asking) assistantOpen.value = true;
+    });
     // Research saves progress as it goes: refresh the views when stored data changes.
     let t: ReturnType<typeof setTimeout> | undefined;
     hosted.dataVersion.subscribe(() => { clearTimeout(t); t = setTimeout(() => void refreshAll(), 400); });

@@ -63,8 +63,44 @@ export async function initHosted(): Promise<boolean> {
     mcp = m as Mcp | null;
     firecrawl.value = mcp ? (firecrawl.value === 'unknown' ? 'ready' : firecrawl.value) : 'unavailable';
   });
+  void withTimeout(c.use('desktop').catch(() => null), 60_000).then((d) => void connectDesktop(d as Desktop | null));
   await loadAll();
   return true;
+}
+
+/* ---------------- desktop app ---------------- */
+
+type InstallState = 'available' | 'installed' | 'unavailable';
+interface Desktop {
+  install?: { state(): Promise<InstallState>; request(): Promise<string>; open?(): Promise<string> };
+  app?: { dock?: { setIcon(png: string): Promise<unknown> } };
+}
+let desktop: Desktop | null = null;
+/** 'window': this is RELAY's own app window. Otherwise what the Claude desktop app offers here. */
+export const desktopApp = signal<InstallState | 'window'>('unavailable');
+
+async function connectDesktop(d: Desktop | null) {
+  desktop = d;
+  if (!d) return;
+  if (d.app?.dock) {
+    desktopApp.value = 'window';
+    // The app's icon. RELAY asks for no other desktop permission: no files, no commands.
+    const png = await fetch('icons/icon-512.png').then((r) => r.blob()).catch(() => null);
+    if (!png) return;
+    const fr = new FileReader();
+    fr.onload = () => { d.app!.dock!.setIcon(String(fr.result)).catch(() => {}); };
+    fr.readAsDataURL(png);
+    return;
+  }
+  desktopApp.value = (await d.install?.state().catch(() => null)) ?? 'unavailable';
+}
+
+/** Straight from a click: Claude shows its own dialog and the owner decides there. */
+export async function installDesktop(): Promise<void> {
+  const i = desktop?.install;
+  if (!i) return;
+  const r = await (desktopApp.value === 'installed' && i.open ? i.open() : i.request()).catch(() => 'failed');
+  if (r === 'installed') desktopApp.value = 'installed';
 }
 export const canAskClaude = () => !!sample;
 
